@@ -1,0 +1,28 @@
+services:
+  mongodb:
+    image: mongo:8.0
+    container_name: kaizen-mongodb
+    restart: unless-stopped
+    ports:
+      - "27017:27017"
+    volumes:
+      - kaizen_mongo_data:/data/db
+
+  kaizen-app:
+    build: .
+    container_name: kaizen-monitoring-app
+    restart: unless-stopped
+    depends_on:
+      - mongodb
+    ports:
+      - "5000:5000"
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: 5000
+      MONGODB_URI: mongodb://mongodb:27017/kaizen_monitoring
+      CORS_ORIGIN: "*"
+      CONTROL_NO_PREFIX: KZ
+
+volumes:
+  kaizen_mongo_data:
