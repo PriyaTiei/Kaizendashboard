@@ -1,38 +1,25 @@
-# Kaizen Request Monitoring Sheet Web App
+# Kaizen Monitoring Dashboard
 
-A full-stack web application built around `20260216_5Y_Kaizen request monitoring sheet.xlsx` with **MongoDB** persistence, Excel export/import, and office LAN server hosting support.
+A full-stack manufacturing Kaizen management web app built with **React + Tailwind CSS + shadcn/ui**, **Node.js / Express**, and **MongoDB**. It digitizes the shop-floor **Monitoring Sheet**, the **Kaizen Processing Request Sheet (`TIEI_MNT_EDM-040-1`)** with sketch uploads & A4 print, and an Admin-only **Work Details & Cost Reduction (`CR`)** register.
 
-## Features
+> **New to the project?** Start with the **[Complete Project Guide](docs/PROJECT_GUIDE.md)** — written in plain English so anyone (even without a coding background) can understand how every screen, role, formula, and file works.
 
-- **Exact 18-Column Monitoring Table**:
-  1. `Control No`
-  2. `Requested Date`
-  3. `Shift` (`Yellow` / `White`)
-  4. `Plant`
-  5. `Requesting dept/line`
-  6. `Kaizen name`
-  7. `Qty`
-  8. `Requested by`
-  9. `Contact number`
-  10. `Kaizen priority (Mention purpose)`
-  11. `Kaizen priority required date`
-  12. `Kaizen start date`
-  13. `Kaizen completion date`
-  14. `Kaizen carryout by`
-  15. `Reason for pending`
-  16. `Countermeasure`
-  17. `Kaizen status` (`Pending`, `In Progress`, `Completed`, `On Hold`, `Cancelled`)
-  18. `Kaizen taken by (Requestor's Name)`
-- **Fast Data Entry & Editing**:
-  - **Structured Entry Modal (`+ Add Entry`)**: Color-grouped form with DB auto-generated `Control No` and autocomplete suggestions for Plant, Dept/Line, Priority Purpose, and Carryout By.
-  - **Inline Row Editing**: Double-click any row (or click the edit icon) to edit in place, plus one-click status updates.
-- **Role-Based Login (`Admin` & `GL`)**:
-  - **Admin**: Full access (add, edit, set/change `Cancelled` status, delete entries).
-  - **GL (Group Leader)**: Can add and edit entries, but cannot delete entries and cannot set or change `Cancelled` status.
-  - Default initial logins seeded when `users` is empty: `admin` / `admin123` and `gl` / `gl123`. User accounts are created and managed exclusively via the backend CLI (`npm run create-users` / `server/scripts/createUsers.js`) — no user creation UI is exposed. Users can change their own password via the header **Change Password** modal.
-- **Dashboard & Graphs (`/dashboard`)**: Large interactive **By Plant / By Month** column charts, **Status Distribution** donut chart, and Shift/KPI cards.
-- **Excel Export**:
-  - **Export `.xlsx`**: Generates a styled workbook with `Yellow shift` and `White shift` sheets matching the original monitoring sheet layout.
+---
+
+## Key Features
+
+- **5 Integrated Screens**:
+  1. **Monitoring Sheet (`/`)**: 18-column Excel-compatible table with Yellow/White shift tabs, 5 clickable KPI cards (`Total Kaizens`, `Pending`, `In Progress`, `Completed`, `Overdue Target`), inline cell editing, search/plant/date filters, 15-second live background sync, `.xlsx` export, and Admin `.xlsx` import.
+  2. **Kaizen Request Sheet (`/request-sheet`)**: Digital **TIEI_MNT_EDM-040-1** form with TPM pillar tags, Day 1–Day 4 time logs, estimation & quality confirmation, **drawing/sketch upload** (browse, drag-drop, or `Ctrl+V` clipboard paste; PNG/JPG/WEBP up to 8 MB), fullscreen zoom, and **Print A4** layout.
+  3. **Monitoring Dashboard (`/dashboard`)**: Plant-wise / Month-wise Kaizen charts and interactive Status Distribution donut chart with drill-down filters.
+  4. **Work Details (`/work-details` — Admin Only)**: Separate ledger with sequential `Sl No.`, auto-derived `Month`, `Week No.`, `Year`, inclusive `Time taken (in days)`, built-in **Tab 2 (`VENDOR.`) & Tab 3 (`INHOUSE`) steel cost calculator**, `CR = Total Vendor Cost - Total IH Cost`, and 3-tab Excel export (`Data`, `VENDOR.`, `INHOUSE`).
+  5. **Work Details Dashboard (`/work-details-dashboard` — Admin Only)**: Cost savings KPIs (`Total Vendor Cost`, `Total In-House Cost`, `Cost Savings (CR)` & `% saved`), Monthly / Plant-wise / Doer-wise charts, and component cost breakdown.
+
+- **Role-Based Access & Column Ownership (`GL` vs `Admin`)**:
+  - **Gray columns (`2–9` Requestor & `18` Handover)**: Editable by **`GL`** (Group Leader); read-only for `Admin`.
+  - **Orange columns (`10–11` Priority & Target Date) & White columns (`12–17` Execution & Status)**: Editable by **`Admin`** (TNGA Dept); read-only for `GL`.
+  - **Admin-only privileges**: Setting/changing `Cancelled` status, deleting entries, importing Excel sheets, and accessing `Work Details` & `Work Details Dashboard`.
+  - User accounts are managed via the backend CLI (`npm run create-users` / `server/scripts/createUsers.js`). Any user can change their own password in-app via the User Menu -> **Change Password**.
 
 ---
 
@@ -40,36 +27,32 @@ A full-stack web application built around `20260216_5Y_Kaizen request monitoring
 
 ```text
 Kaizendashboard/
-├── client/                     # React + Vite + Tailwind CSS frontend
-│   ├── public/tiei-logo.jpg
+├── client/                     # React 18 + Vite 5 + Tailwind CSS + shadcn/ui (TIEI Blue UI)
 │   └── src/
 │       ├── api/kaizenApi.js
-│       ├── components/
-│       │   ├── ImportExcelModal.jsx
-│       │   ├── KaizenEntryModal.jsx
-│       │   ├── KaizenTable.jsx
-│       │   └── KpiCards.jsx
+│       ├── components/         # Page views, modals, sidebar, & ui/ shadcn primitives
 │       ├── constants/columns.js
-│       ├── utils/formatters.js
+│       ├── utils/
 │       └── App.jsx
-├── server/                     # Node.js + Express + Mongoose API
+├── server/                     # Node.js + Express + Mongoose + ExcelJS + Multer
 │   ├── assets/tiei-logo.jpg
 │   ├── config/
-│   │   ├── constants.js
-│   │   └── db.js
-│   ├── models/KaizenRequest.js
-│   ├── routes/kaizenRoutes.js
-│   ├── services/excelService.js
-│   ├── utils/dateUtils.js
-│   ├── scripts/seed.js
+│   ├── middleware/
+│   ├── models/                 # KaizenRequest, KaizenWorkDetail, Counter, User
+│   ├── routes/                 # authRoutes, kaizenRoutes, workDetailRoutes
+│   ├── services/               # controlNoService, excelService, userSeedService, workDetailCalc
+│   ├── utils/
+│   ├── uploads/drawings/       # Uploaded drawing images for Kaizen Request Sheets
+│   ├── scripts/                # createUsers.js, seed.js, seedDummy50.js, importWorkDetails.js
 │   ├── dev.js
 │   └── index.js
 ├── scripts/
 │   └── start-office-server.ps1 # Windows Office Server launcher
 ├── docs/
-│   ├── MONGODB_SCHEMA.md       # MongoDB collection, fields, indexes, backups
-│   ├── OFFICE_HOSTING_GUIDE.md # Windows, Linux, PM2, Firewall, Docker hosting
-│   └── API_REFERENCE.md        # REST API & Excel import/export endpoints
+│   ├── PROJECT_GUIDE.md        # Complete plain-English project guide (start here!)
+│   ├── API_REFERENCE.md        # REST API endpoints, auth cookies, role rules & formulas
+│   ├── MONGODB_SCHEMA.md       # All 4 collections, indexes, queries & backup/restore
+│   └── OFFICE_HOSTING_GUIDE.md # Windows, Linux, PM2, Firewall & Docker hosting guide
 ├── ecosystem.config.js         # PM2 production config
 ├── Dockerfile
 ├── docker-compose.yml
@@ -85,16 +68,21 @@ Kaizendashboard/
    ```bash
    npm run setup
    ```
-2. **Ensure MongoDB is running** (`mongodb://127.0.0.1:27017/kaizen_monitoring` in `.env`).
-3. **Optional — Seed 4 sample rows** for testing:
+2. **Configure environment** (copy `.env.example` to `.env` and ensure MongoDB is running at `MONGODB_URI`, default `mongodb://127.0.0.1:27017/kaizen_monitoring`).
+3. **Optional — Seed sample data or import historical Work Details**:
    ```bash
    npm run seed
+   npm run import:work-details
    ```
-4. **Development mode** (API on `:5000` + Vite HMR on `:5173`):
+4. **Create users** (or rely on initial `admin` / `gl` seed when `users` is empty):
+   ```bash
+   npm run create-users
+   ```
+5. **Development mode** (API on `:5000` + Vite HMR on `:5173`):
    ```bash
    npm run dev
    ```
-5. **Production / Office Server mode** (single process on `:5000`):
+6. **Production / Office Server mode** (single process on `:5000`):
    ```bash
    npm run build
    npm start
@@ -108,6 +96,7 @@ Kaizendashboard/
 
 ## Documentation
 
-- [MongoDB Database Schema & Operations](docs/MONGODB_SCHEMA.md)
-- [Office Server Hosting Guide](docs/OFFICE_HOSTING_GUIDE.md)
-- [REST API Reference](docs/API_REFERENCE.md)
+- **[Complete Project Guide (Plain-English Everything)](docs/PROJECT_GUIDE.md)**
+- **[REST API Reference](docs/API_REFERENCE.md)**
+- **[MongoDB Database Schema & Operations](docs/MONGODB_SCHEMA.md)**
+- **[Office Server Hosting Guide](docs/OFFICE_HOSTING_GUIDE.md)**

@@ -1,130 +1,139 @@
 # MongoDB Database Documentation
 
-This application persists all Kaizen monitoring records in **MongoDB** using Mongoose.
+This application stores all records in **MongoDB** (`kaizen_monitoring` database) using Mongoose schemas, plus drawing image binaries stored on disk in `server/uploads/drawings/`.
 
-## 1. Connection & Namespace
+---
 
-| Property | Default Value | Environment Variable |
+## 1. Connection & Collections Overview
+
+| Collection | Purpose | Model File |
 |---|---|---|
-| Connection URI | `mongodb://127.0.0.1:27017/kaizen_monitoring` | `MONGODB_URI` |
-| Database Name | `kaizen_monitoring` | Derived from URI |
-| Primary Collection | `kaizen_requests` | Fixed in `KaizenRequest` model |
-| Sequence Counter Collection | `counters` | Fixed in `Counter` model (`_id`: `kaizen_<PREFIX>_<YEAR>`) |
-| Users & Auth Collection | `users` | Fixed in `User` model (`username`, `role`: `'admin'` \| `'gl'`, `passwordHash`) |
+| `kaizen_requests` | Shared 18-column Monitoring Sheet rows + extended A4 Request Sheet fields + `drawingFile` metadata | [KaizenRequest.js](../server/models/KaizenRequest.js) |
+| `kaizen_work_details` | Admin-only Work Details & Cost Reduction (`CR`) register imported/managed separately | [KaizenWorkDetail.js](../server/models/KaizenWorkDetail.js) |
+| `counters` | Atomic sequence counters (`kaizen_<PREFIX>_<YEAR>` for `Control No`, `work_detail_slno` for `Sl No.`) | [Counter.js](../server/models/Counter.js) |
+| `users` | Login accounts (`username`, `name`, `role`: `'admin'` \| `'gl'`, `passwordHash`, `isActive`) | [User.js](../server/models/User.js) |
+
+**Connection Environment Variable**: `MONGODB_URI` (default: `mongodb://127.0.0.1:27017/kaizen_monitoring`).
 
 ---
 
-## 2. Collection Schema (`kaizen_requests`)
+## 2. Collection: `kaizen_requests`
 
-Every document maps 1-to-1 to the 18 columns of `20260216_5Y_Kaizen request monitoring sheet.xlsx`, plus Mongoose audit timestamps (`createdAt`, `updatedAt`).
+### 2A. Core 18 Monitoring Sheet Columns
 
-| # | Excel Header | MongoDB Field | BSON Type | Required | Default | Constraints / Notes |
+Every document stores the 18 Monitoring Sheet columns (with role ownership enforced by `PATCH /api/kaizens/:id`).
+
+| # | Header | Field | Type | Owner / Color | Default | Constraints / Notes |
 |---:|---|---|---|---|---|---|
-| 1 | `Control No` | `controlNo` | `String` | Yes | Auto | Auto-generated from DB (`KZ-YYYY-NNN`), immutable on edit, **unique** index |
-| 2 | `Requested Date` | `requestedDate` | `Date` | Yes | — | Stored at UTC midnight (`00:00:00.000Z`) |
-| 3 | `Shift` | `shift` | `String` | Yes | — | Enum: `'Yellow'` \| `'White'` |
-| 4 | `Plant` | `plant` | `String` | Yes | — | Trimmed, max 100 chars (e.g. `GD`, `TNGA`, `PE`) |
-| 5 | `Requesting dept/line` | `requestingDeptLine` | `String` | Yes | — | Trimmed, max 150 chars |
-| 6 | `Kaizen name` | `kaizenName` | `String` | Yes | — | Trimmed, max 300 chars |
-| 7 | `Qty` | `qty` | `Number` (Int) | Yes | `1` | Whole number `>= 1` |
-| 8 | `Requested by` | `requestedBy` | `String` | Yes | — | Trimmed, max 120 chars |
-| 9 | `Contact number` | `contactNumber` | `String` | No | `""` | Trimmed, max 40 chars (string preserves leading zeros) |
-| 10 | `Kaizen priority (Mention purpose)` | `kaizenPriorityPurpose` | `String` | No | `""` | Trimmed, max 300 chars |
-| 11 | `Kaizen priority required date` | `priorityRequiredDate` | `Date \| null` | No | `null` | Target completion date (UTC midnight) |
-| 12 | `Kaizen start date` | `startDate` | `Date \| null` | No | `null` | Actual work start date (UTC midnight) |
-| 13 | `Kaizen completion date` | `completionDate` | `Date \| null` | No | `null` | Actual completion date (UTC midnight) |
-| 14 | `Kaizen carryout by` | `carryoutBy` | `String` | No | `""` | Trimmed, max 120 chars |
-| 15 | `Reason for pending` | `reasonForPending` | `String` | No | `""` | Trimmed, max 500 chars |
-| 16 | `Countermeasure` | `countermeasure` | `String` | No | `""` | Trimmed, max 500 chars |
-| 17 | `Kaizen status` | `kaizenStatus` | `String` | Yes | `'Pending'` | Enum: `'Pending'` \| `'In Progress'` \| `'Completed'` \| `'On Hold'` \| `'Cancelled'` |
-| 18 | `Kaizen taken by (Requestor's Name)` | `takenByRequestorName` | `String` | No | `""` | Trimmed, max 120 chars |
-| — | *(System)* | `createdAt` | `Date` | Auto | Auto | Added by Mongoose `timestamps: true` |
-| — | *(System)* | `updatedAt` | `Date` | Auto | Auto | Added by Mongoose `timestamps: true` |
+| 1 | `Control No` | `controlNo` | `String` | Auto (`KZ-YYYY-NNN`) | Auto | Required, immutable, **unique** index, max 60 chars |
+| 2 | `Requested Date` | `requestedDate` | `Date` | `GL` (Gray) | — | Required, stored at UTC midnight |
+| 3 | `Shift` | `shift` | `String` | `GL` (Gray) | — | Required, enum: `'Yellow'` \| `'White'` |
+| 4 | `Plant` | `plant` | `String` | `GL` (Gray) | — | Required, max 100 chars |
+| 5 | `Requesting dept/line` | `requestingDeptLine` | `String` | `GL` (Gray) | — | Required, max 150 chars |
+| 6 | `Kaizen name` | `kaizenName` | `String` | `GL` (Gray) | — | Required, max 300 chars |
+| 7 | `Qty` | `qty` | `Number` (Int) | `GL` (Gray) | `1` | Required, integer `>= 1` |
+| 8 | `Requested by` | `requestedBy` | `String` | `GL` (Gray) | — | Required, max 120 chars |
+| 9 | `Contact number` | `contactNumber` | `String` | `GL` (Gray) | `""` | Max 40 chars |
+| 10 | `Kaizen priority (Mention purpose)` | `kaizenPriorityPurpose` | `String` | `Admin` (Orange) | `""` | Max 300 chars |
+| 11 | `Kaizen priority required date` | `priorityRequiredDate` | `Date \| null` | `Admin` (Orange) | `null` | Target date (UTC midnight) |
+| 12 | `Kaizen start date` | `startDate` | `Date \| null` | `Admin` (White) | `null` | Actual start date (UTC midnight) |
+| 13 | `Kaizen completion date` | `completionDate` | `Date \| null` | `Admin` (White) | `null` | Actual completion date (UTC midnight) |
+| 14 | `Kaizen carryout by` | `carryoutBy` | `String` | `Admin` (White) | `""` | Max 120 chars |
+| 15 | `Reason for pending` | `reasonForPending` | `String` | `Admin` (White) | `""` | Max 500 chars |
+| 16 | `Countermeasure` | `countermeasure` | `String` | `Admin` (White) | `""` | Max 500 chars |
+| 17 | `Kaizen status` | `kaizenStatus` | `String` | `Admin` (White) | `'Pending'` | Enum: `'Pending'` \| `'In Progress'` \| `'Completed'` \| `'On Hold'` \| `'Cancelled'` |
+| 18 | `Kaizen taken by (Requestor's Name)` | `takenByRequestorName` | `String` | `GL` (Gray) | `""` | Max 120 chars |
+
+### 2B. Extended Request Sheet (`TIEI_MNT_EDM-040-1`) & System Fields
+
+- **Workshop Details**: `requestDeptSlNo` (`String`), `priorityCategory` (`String`), `machine` (`String`), `material` (`String`), `thickness` (`String`), `purposeDetail` (`String`), `gapPointSlNo` (`String`)
+- **Rework & Signoffs**: `reworkReason`, `reworkTl`, `reworkGl`, `totalWorkTime`, `doneBySign`, `drawingCheckedTl`, `drawingCheckedGl`, `receiverSign` (`String`), `auditDate`, `receiverDate` (`Date | null`)
+- **Pillar Checkboxes**: `pillarTags` (`[String]`, allowed: `4S`, `APM`, `TRM`, `STW`, `LPM`, `DPM`, `OM`, `QPM`, `CaPM`, `CPM`, `SH`, `EI`)
+- **Day Logs (`dayLogs`, up to 4 entries)**: `[{ day, startDate, completeDate, startTime, completeTime, totalTime }]` (`_id: false`)
+- **Cost Estimation (`estimation`)**: `{ materialCost, manHrsCost, process, machineCost, finalCost }` (`_id: false`)
+- **Quality Confirmation (`qualityConfirmation`)**: `{ dimension, painting (default 'NOT DONE'), checkedByTl, verifiedByGl }` (`_id: false`)
+- **Drawing Metadata (`drawingFile`)**: `{ filename, originalName, mimeType, size, uploadedAt } | null` (image file saved under `server/uploads/drawings/`)
+- **System Fields**: `isDummy` (`Boolean`, `select: false`), `createdAt` (`Date`), `updatedAt` (`Date`)
+
+### 2C. Indexes (`kaizen_requests`)
+1. `{ controlNo: 1 }` (`unique: true`)
+2. `{ shift: 1, requestedDate: -1 }`
+3. `{ kaizenStatus: 1, shift: 1 }`
+4. `{ plant: 1 }`
+5. `{ priorityRequiredDate: 1 }`
 
 ---
 
-## 3. Indexes
+## 3. Collection: `kaizen_work_details` (Admin Only)
 
-Defined in [KaizenRequest.js](file:///c:/Users/Priyanka/OfficeProjects/Kaizendashboard/server/models/KaizenRequest.js):
+Stores the separate Fabrication Work Details & Cost Reduction (`CR`) register in [KaizenWorkDetail.js](../server/models/KaizenWorkDetail.js).
 
-1. `{ controlNo: 1 }` (`unique: true`) — Prevents duplicate Control Numbers.
-2. `{ shift: 1, requestedDate: -1 }` — Fast tab filtering (`Yellow` / `White`) sorted newest-first.
-3. `{ kaizenStatus: 1, shift: 1 }` — Fast dashboard KPI & status filtering.
-4. `{ plant: 1 }` — Fast Plant filter dropdown queries.
-5. `{ priorityRequiredDate: 1 }` — Fast Overdue Target date checks.
+| Group | Fields & Types | Notes / Formulas |
+|---|---|---|
+| **Identity & Request** | `slNo` (`Number`, unique), `shift` (`'Yellow'` \| `'White'`), `plant` (`String`), `lineDept` (`String`), `requestedBy` (`String`), `jobName` (`String`), `qtyRequested` (`Number` Int `>= 1`) | `slNo` allocated atomically via `work_detail_slno` counter |
+| **Schedule & Derived** | `requestDate` (`Date`, req), `startDate` (`Date \| null`), `month` (`Number \| null`), `weekNo` (`Number \| null`), `year` (`Number \| null`), `handoverDate` (`Date \| null`), `timeTakenDays` (`Number \| null`) | Derived automatically in [workDetailCalc.js](../server/services/workDetailCalc.js) (`weekNo` is UTC Sunday-start; `timeTakenDays = max(1, (handoverDate - baseDate) + 1)`) |
+| **Execution** | `status` (enum same as Monitoring, default `'Pending'`), `doneBy` (`String`), `reasonForPending` (`String`), `countermeasure` (`String`) | `importSource` (`String`) tracks imported Excel origin |
+| **Tab 2 / Tab 3 Inputs** | `vendorCalc`, `ihCalc`: `{ lengthMm, breadthMm, thicknessMm, densityKgPerCum (7850), materialRatePerKg (100), workingHours, operatorRatePerHr (350 Vendor / 300 IH) }` | Subschema `_id: false`; mirrors Excel `VENDOR.` and `INHOUSE` calculator sheets |
+| **Vendor Costs (₹)** | `vendorMaterialCost`, `vendorLabourCost`, `vendorPowerCost`, `vendorTransportationCost`, `totalVendorCost` | `totalVendorCost = sum` of the 4 Vendor cost inputs |
+| **In-House Costs (₹)** | `ihMaterialCost`, `ihLabourCost`, `ihConsumablesCost`, `ihPowerCost`, `totalIhCost` | `totalIhCost = sum` of the 4 In-House cost inputs |
+| **Savings** | `cr` (`Number`) | `cr = totalVendorCost - totalIhCost` (recomputed on every save) |
+| **Audit Timestamps** | `createdAt`, `updatedAt` (`Date`) | Managed by Mongoose `timestamps: true` |
 
----
-
-## 4. Sample Document in MongoDB
-
-```json
-{
-  "_id": "67c05a1f8a9b3c0012a4b901",
-  "controlNo": "KZ-2026-001",
-  "requestedDate": "2026-02-16T00:00:00.000Z",
-  "shift": "Yellow",
-  "plant": "GD",
-  "requestingDeptLine": "Head machining",
-  "kaizenName": "Air Gun Hook & Hose Retractor Stand",
-  "qty": 4,
-  "requestedBy": "Nagalinga",
-  "contactNumber": "9845011223",
-  "kaizenPriorityPurpose": "Safety - Eliminate trip hazard near station 4",
-  "priorityRequiredDate": "2026-02-22T00:00:00.000Z",
-  "startDate": "2026-02-17T00:00:00.000Z",
-  "completionDate": "2026-02-20T00:00:00.000Z",
-  "carryoutBy": "Manjunath",
-  "reasonForPending": "",
-  "countermeasure": "",
-  "kaizenStatus": "Completed",
-  "takenByRequestorName": "Nagalinga",
-  "createdAt": "2026-02-16T08:15:00.000Z",
-  "updatedAt": "2026-02-20T16:40:00.000Z"
-}
-```
+### Indexes (`kaizen_work_details`)
+1. `{ slNo: 1 }` (`unique: true`)
+2. `{ requestDate: -1, slNo: -1 }`
+3. `{ shift: 1, requestDate: -1 }`
+4. `{ status: 1, shift: 1 }`
+5. `{ plant: 1 }`
+6. `{ year: 1, month: 1 }`
 
 ---
 
-## 5. Useful `mongosh` Commands
+## 4. Collections: `counters` & `users`
 
-Open MongoDB Shell on the office server:
+### `counters` ([Counter.js](../server/models/Counter.js))
+- `_id`: `'kaizen_<PREFIX>_<YEAR>'` (e.g., `kaizen_KZ_2026`) or `'work_detail_slno'`
+- `seq`: integer sequence counter
 
+### `users` ([User.js](../server/models/User.js))
+- `username`: `String` (`lowercase`, `trim`, min 2, max 40, **unique** index)
+- `name`: `String` (display name, max 80)
+- `role`: `'admin'` \| `'gl'` (default `'gl'`)
+- `passwordHash`: `String` (`select: false`, `scrypt` salted hash `<salt>:<hex>`)
+- `isActive`: `Boolean` (default `true`; disabling prevents login without deleting history)
+- `createdAt`, `updatedAt`: `Date`
+
+---
+
+## 5. Useful `mongosh` & Backup Commands
+
+Open MongoDB Shell:
 ```powershell
 mongosh mongodb://127.0.0.1:27017/kaizen_monitoring
 ```
 
 Common queries:
-
 ```javascript
-// Count all requests
+// Count documents in both Kaizen collections
 db.kaizen_requests.countDocuments()
+db.kaizen_work_details.countDocuments()
 
-// Count by shift
-db.kaizen_requests.aggregate([
-  { $group: { _id: "$shift", total: { $sum: 1 } } }
+// List users (without password hashes)
+db.users.find({}, { username: 1, name: 1, role: 1, isActive: 1 }).pretty()
+
+// View total Cost Reduction (CR) across all Work Details
+db.kaizen_work_details.aggregate([
+  { $group: { _id: null, count: { $sum: 1 }, totalCR: { $sum: "$cr" } } }
 ])
-
-// List all pending Yellow shift requests
-db.kaizen_requests.find({ shift: "Yellow", kaizenStatus: "Pending" }).pretty()
-
-// List indexes
-db.kaizen_requests.getIndexes()
 ```
 
----
-
-## 6. Backup & Restore
-
-### Daily Database Backup (`mongodump`)
-
+Daily backup & restore:
 ```powershell
-mongodump --uri="mongodb://127.0.0.1:27017/kaizen_monitoring" --out="C:\Backups\kaizen_monitoring_2026-12-01"
+# Backup entire database
+mongodump --uri="mongodb://127.0.0.1:27017/kaizen_monitoring" --out="C:\Backups\kaizen_monitoring_2026-12-06"
+
+# Restore database from backup
+mongorestore --uri="mongodb://127.0.0.1:27017/kaizen_monitoring" --drop "C:\Backups\kaizen_monitoring_2026-12-06\kaizen_monitoring"
 ```
 
-### Restore from Backup (`mongorestore`)
-
-```powershell
-mongorestore --uri="mongodb://127.0.0.1:27017/kaizen_monitoring" --drop "C:\Backups\kaizen_monitoring_2026-12-01\kaizen_monitoring"
-```
-
-> **Tip:** You can also click **Export .xlsx** in the web app at any time to download a formatted Excel backup with `Yellow shift` and `White shift` sheets.
+> **Note**: Drawing attachments uploaded on the Request Sheet are stored on disk in `server/uploads/drawings/` rather than inside BSON documents — include that folder in your regular server backup alongside `mongodump`.
