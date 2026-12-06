@@ -13,7 +13,8 @@
     "seed": "node server/scripts/seed.js",
     "seed:dummy50": "node server/scripts/seedDummy50.js",
     "seed:clear-dummy": "node server/scripts/seedDummy50.js --remove",
-    "create-users": "node server/scripts/createUsers.js"
+    "create-users": "node server/scripts/createUsers.js",
+    "import:work-details": "node server/scripts/importWorkDetails.js"
   },
   "dependencies": {
     "cors": "^2.8.5",

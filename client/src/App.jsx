@@ -18,11 +18,24 @@ import UserAccountMenu from './components/UserAccountMenu';
 import RequestsFilterBar from './components/RequestsFilterBar';
 import AppSidebar from './components/AppSidebar';
 import KaizenRequestSheetPage from './components/KaizenRequestSheetPage';
+import WorkDetailsPage from './components/WorkDetailsPage';
+import WorkDetailsDashboardPage from './components/WorkDetailsDashboardPage';
+import { Button } from './components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from './components/ui/dialog';
+import { Select } from './components/ui/select';
 
 function getPageFromPath() {
   const p = window.location.pathname.toLowerCase();
   if (p.startsWith('/dashboard')) return 'dashboard';
   if (p.startsWith('/request-sheet')) return 'request-sheet';
+  if (p.startsWith('/work-details-dashboard')) return 'work-details-dashboard';
+  if (p.startsWith('/work-details')) return 'work-details';
   return 'sheet';
 }
 
@@ -64,6 +77,7 @@ export default function App() {
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [requestSheetRecord, setRequestSheetRecord] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [isInlineEditing, setIsInlineEditing] = useState(false);
   const [modalState, setModalState] = useState({ open: false, mode: 'create', record: null });
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
@@ -105,17 +119,32 @@ export default function App() {
   }, []);
 
   const navigateTo = useCallback((target) => {
+    const isAdminOnlyPage = target === 'work-details' || target === 'work-details-dashboard';
+    const safeTarget = isAdminOnlyPage && !isAdmin ? 'sheet' : target;
     const targetPath =
-      target === 'dashboard'
+      safeTarget === 'dashboard'
         ? '/dashboard'
-        : target === 'request-sheet'
+        : safeTarget === 'request-sheet'
         ? '/request-sheet'
+        : safeTarget === 'work-details-dashboard'
+        ? '/work-details-dashboard'
+        : safeTarget === 'work-details'
+        ? '/work-details'
         : '/';
     if (window.location.pathname !== targetPath) {
       window.history.pushState(null, '', targetPath);
     }
-    setActivePage(target);
-  }, []);
+    setIsInlineEditing(false);
+    setActivePage(safeTarget);
+  }, [isAdmin]);
+
+  useEffect(() => {
+    const isAdminOnlyActive =
+      activePage === 'work-details' || activePage === 'work-details-dashboard';
+    if (!authChecking && currentUser && !isAdmin && isAdminOnlyActive) {
+      navigateTo('sheet');
+    }
+  }, [authChecking, currentUser, isAdmin, activePage, navigateTo]);
 
   const toggleSidebarCollapse = useCallback(() => {
     setSidebarCollapsed((prev) => {
@@ -156,8 +185,10 @@ export default function App() {
     }
   }, []);
 
-  const loadData = useCallback(async () => {
-    setLoading(true);
+  const loadData = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) {
+      setLoading(true);
+    }
     try {
       const params = {
         shift: shiftTab,
@@ -180,9 +211,13 @@ export default function App() {
       setPagination(listRes.pagination || { page: 1, limit: 50, total: 0, totalPages: 1 });
       setStats(statsRes);
     } catch (err) {
-      showToast('error', err.message || 'Failed to load data from server');
+      if (!silent) {
+        showToast('error', err.message || 'Failed to load data from server');
+      }
     } finally {
-      setLoading(false);
+      if (!silent) {
+        setLoading(false);
+      }
     }
   }, [
     shiftTab,
@@ -207,6 +242,27 @@ export default function App() {
     loadData();
   }, [currentUser, loadData]);
 
+  // Keep GL and Admin views in sync automatically across tabs/workstations
+  useEffect(() => {
+    if (!currentUser || modalState.open || isInlineEditing) return undefined;
+
+    const syncIfVisible = () => {
+      if (document.visibilityState === 'visible') {
+        loadData({ silent: true });
+      }
+    };
+
+    const intervalId = setInterval(syncIfVisible, 15000);
+    window.addEventListener('focus', syncIfVisible);
+    document.addEventListener('visibilitychange', syncIfVisible);
+
+    return () => {
+      clearInterval(intervalId);
+      window.removeEventListener('focus', syncIfVisible);
+      document.removeEventListener('visibilitychange', syncIfVisible);
+    };
+  }, [currentUser, modalState.open, isInlineEditing, loadData]);
+
   const handleLogout = async () => {
     await authApi.logout().catch(() => {});
     setCurrentUser(null);
@@ -214,6 +270,7 @@ export default function App() {
     setStats(null);
     setRequestSheetRecord(null);
     setPasswordModalOpen(false);
+    setIsInlineEditing(false);
   };
 
   const suggestControlNo = useCallback(async () => {
@@ -228,7 +285,7 @@ export default function App() {
   };
 
   const handleUpdate = async (id, payload) => {
-    const updated = await kaizenApi.update(id, payload);
+    const updated = await kaizenApi.patch(id, payload);
     showToast('success', `Updated ${updated.controlNo}`);
     await Promise.all([loadData(), loadMetadata()]);
   };
@@ -324,7 +381,7 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen lg:h-screen lg:overflow-hidden flex flex-col bg-[#f7f9fc] text-slate-950 print:h-auto print:overflow-visible print:bg-white">
+    <div className="min-h-screen lg:h-screen lg:overflow-hidden flex flex-col bg-background text-foreground print:h-auto print:overflow-visible print:bg-white">
       {/* Global HTML datalists for rapid shop-floor autocomplete */}
       <datalist id="list-plants">
         {(options.plants || []).map((p) => (
@@ -348,12 +405,14 @@ export default function App() {
       </datalist>
 
       {/* Top Application Header */}
-      <header className="shrink-0 sticky top-0 z-40 border-b border-slate-200/80 bg-white/95 backdrop-blur shadow-[0_1px_3px_rgba(15,23,42,0.04)] print:hidden">
-        <div className="w-full px-3 sm:px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
+      <header className="shrink-0 sticky top-0 z-40 border-b border-border bg-card print:hidden">
+        <div className="w-full px-3 sm:px-4 py-2 flex flex-wrap items-center justify-between gap-3">
           {/* Sidebar Toggle + Brand */}
           <div className="flex items-center gap-2.5 sm:gap-3">
-            <button
+            <Button
               type="button"
+              variant="outline"
+              size="icon"
               onClick={() => {
                 if (window.innerWidth < 1024) {
                   setMobileSidebarOpen(true);
@@ -363,10 +422,9 @@ export default function App() {
               }}
               title="Toggle navigation sidebar"
               aria-label="Toggle navigation sidebar"
-              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200/80 bg-white text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition-colors"
             >
               <PanelLeft className="h-4 w-4" />
-            </button>
+            </Button>
 
             <button
               type="button"
@@ -381,34 +439,37 @@ export default function App() {
                   e.currentTarget.style.display = 'none';
                 }}
               />
-              <span className="h-5 w-px bg-slate-200 hidden sm:inline-block" aria-hidden="true" />
-              <span className="text-[15px] sm:text-base font-bold tracking-tight text-[#0a1628] group-hover:text-[#0052cc] transition-colors">
-                Kaizen Request Monitoring
+              <span className="h-5 w-px bg-border hidden sm:inline-block" aria-hidden="true" />
+              <span className="text-[15px] font-semibold tracking-tight text-foreground group-hover:text-primary transition-colors">
+                TIEI Kaizen Monitoring
               </span>
             </button>
           </div>
 
           {/* Global Actions & Account Menu */}
           <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={handleExport}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:border-emerald-300 hover:bg-emerald-50/70 hover:text-emerald-800 transition-colors shadow-sm"
-            >
-              <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
-              Export .xlsx
-            </button>
+            {activePage !== 'work-details' && activePage !== 'work-details-dashboard' && (
+              <>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={handleExport}
+                >
+                  <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
+                  Export .xlsx
+                </Button>
 
-            <button
-              type="button"
-              onClick={() => setModalState({ open: true, mode: 'create', record: null })}
-              className="inline-flex items-center gap-1 rounded-lg bg-[#0057d9] hover:bg-[#0047b8] px-3.5 py-1.5 text-xs font-semibold text-white transition-colors shadow-sm"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              Add Entry
-            </button>
+                <Button
+                  type="button"
+                  onClick={() => setModalState({ open: true, mode: 'create', record: null })}
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  New Kaizen
+                </Button>
 
-            <div className="h-5 w-px bg-slate-200 hidden sm:block" aria-hidden="true" />
+                <div className="h-5 w-px bg-border hidden sm:block" aria-hidden="true" />
+              </>
+            )}
 
             <UserAccountMenu
               user={currentUser}
@@ -423,6 +484,7 @@ export default function App() {
       <div className="flex-1 min-h-0 flex print:block">
         <AppSidebar
           activePage={activePage}
+          isAdmin={isAdmin}
           onNavigate={(target) => {
             if (target === 'request-sheet') {
               setRequestSheetRecord(null);
@@ -488,6 +550,13 @@ export default function App() {
               );
             }}
           />
+        ) : activePage === 'work-details' && isAdmin ? (
+          <WorkDetailsPage showToast={showToast} />
+        ) : activePage === 'work-details-dashboard' && isAdmin ? (
+          <WorkDetailsDashboardPage
+            onOpenWorkDetails={() => navigateTo('work-details')}
+            showToast={showToast}
+          />
         ) : (
           <main className="flex-1 min-w-0 min-h-0 flex flex-col w-full mx-auto px-3 sm:px-5 pt-4 pb-3 gap-2.5">
             {/* Search & Filters Bar */}
@@ -522,58 +591,59 @@ export default function App() {
               onOpenEditModal={(record) =>
                 setModalState({ open: true, mode: 'edit', record })
               }
-              onOpenRequestSheet={(record) => {
-                setRequestSheetRecord(record);
-                navigateTo('request-sheet');
-              }}
               onRequestDelete={(record) => setDeleteTarget(record)}
+              onEditingChange={setIsInlineEditing}
             />
 
             {/* Pagination Bar */}
-            <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200/90 bg-white px-4 py-2 text-xs text-slate-500 shadow-[0_1px_3px_rgba(15,23,42,0.04)]">
+            <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-card px-4 py-2 text-xs text-muted-foreground shadow-sm">
               <div>
-                Showing <span className="font-semibold text-[#0a1628] tabular-nums">{records.length}</span> of{' '}
-                <span className="font-semibold text-[#0a1628] tabular-nums">{pagination.total}</span> record(s)
+                Showing <span className="font-semibold text-foreground tabular-nums">{records.length}</span> of{' '}
+                <span className="font-semibold text-foreground tabular-nums">{pagination.total}</span>
               </div>
 
               <div className="flex items-center gap-3">
                 <label className="inline-flex items-center gap-1.5">
                   <span>Rows/page:</span>
-                  <select
+                  <Select
                     value={limit}
                     onChange={(e) => {
                       setLimit(Number(e.target.value));
                       setPage(1);
                     }}
-                    className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-800 focus:border-[#0052cc] focus:outline-none"
+                    className="h-7 w-20"
                   >
                     <option value={25}>25</option>
                     <option value={50}>50</option>
                     <option value={100}>100</option>
                     <option value={0}>All</option>
-                  </select>
+                  </Select>
                 </label>
 
                 <div className="inline-flex items-center gap-1">
-                  <button
+                  <Button
                     type="button"
+                    variant="outline"
+                    size="icon"
                     disabled={page <= 1}
                     onClick={() => setPage((p) => Math.max(1, p - 1))}
-                    className="rounded-lg border border-slate-200/90 p-1 text-slate-600 hover:bg-slate-50 disabled:opacity-40 transition-colors"
+                    className="h-7 w-7"
                   >
                     <ChevronLeft className="w-4 h-4" />
-                  </button>
-                  <span className="px-2 font-semibold text-slate-700 tabular-nums">
+                  </Button>
+                  <span className="px-2 font-medium text-foreground tabular-nums">
                     Page {pagination.page} / {pagination.totalPages}
                   </span>
-                  <button
+                  <Button
                     type="button"
+                    variant="outline"
+                    size="icon"
                     disabled={page >= pagination.totalPages}
                     onClick={() => setPage((p) => Math.min(pagination.totalPages, p + 1))}
-                    className="rounded-lg border border-slate-200/90 p-1 text-slate-600 hover:bg-slate-50 disabled:opacity-40 transition-colors"
+                    className="h-7 w-7"
                   >
                     <ChevronRight className="w-4 h-4" />
-                  </button>
+                  </Button>
                 </div>
               </div>
             </div>
@@ -608,60 +678,54 @@ export default function App() {
       />
 
       {/* Delete Confirmation Modal */}
-      {deleteTarget && (
-        <div
-          onMouseDown={(e) => {
-            if (e.target === e.currentTarget && !deleting) setDeleteTarget(null);
-          }}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-[1px] p-3"
-        >
-          <div className="w-full max-w-md rounded-xl bg-white p-4 shadow-2xl border border-slate-200 space-y-3">
-            <div className="flex items-start gap-3">
-              <div className="rounded-full bg-rose-100 p-2 text-rose-600 shrink-0">
-                <AlertTriangle className="w-4 h-4" />
-              </div>
-              <div>
-                <h3 className="text-sm font-bold text-slate-900">Delete Kaizen Entry?</h3>
-                <p className="mt-1 text-xs text-slate-600 leading-relaxed">
-                  Are you sure you want to delete{' '}
-                  <span className="font-semibold text-slate-900">{deleteTarget.controlNo}</span> (
-                  {deleteTarget.kaizenName})? This action cannot be undone.
-                </p>
-              </div>
-            </div>
-            <div className="flex justify-end gap-2 pt-1">
-              <button
-                type="button"
-                disabled={deleting}
-                onClick={() => setDeleteTarget(null)}
-                className="rounded-md border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                disabled={deleting}
-                onClick={handleConfirmDelete}
-                className="rounded-md border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100 hover:border-red-300 transition-colors disabled:opacity-50"
-              >
-                {deleting ? 'Deleting...' : 'Delete'}
-              </button>
-            </div>
+      <Dialog
+        open={Boolean(deleteTarget)}
+        onOpenChange={(open) => {
+          if (!open && !deleting) setDeleteTarget(null);
+        }}
+      >
+        <DialogContent className="max-w-md p-0 overflow-hidden" hideClose>
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4 text-red-600" />
+              Delete Kaizen
+            </DialogTitle>
+            <DialogDescription>
+              Delete <span className="font-semibold text-foreground">{deleteTarget?.controlNo}</span> ({deleteTarget?.kaizenName})? This cannot be undone.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex justify-end gap-2 px-4 py-3">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={deleting}
+              onClick={() => setDeleteTarget(null)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              disabled={deleting}
+              onClick={handleConfirmDelete}
+            >
+              {deleting ? 'Deleting...' : 'Delete'}
+            </Button>
           </div>
-        </div>
-      )}
+        </DialogContent>
+      </Dialog>
 
       {/* Toast Notification */}
       {toast && (
         <div
-          className={`fixed bottom-5 right-5 z-50 flex items-center gap-2 rounded-xl border px-4 py-3 text-sm font-medium shadow-lg print:hidden ${
+          className={`fixed bottom-5 right-5 z-50 flex items-center gap-2 rounded-md border px-4 py-2.5 text-xs font-medium shadow-md print:hidden ${
             toast.type === 'error'
-              ? 'border-rose-200 bg-rose-50 text-rose-900'
+              ? 'border-red-200 bg-red-50 text-red-900'
               : 'border-emerald-200 bg-emerald-50 text-emerald-900'
           }`}
         >
           {toast.type === 'error' ? (
-            <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
+            <AlertTriangle className="w-4 h-4 text-red-600 shrink-0" />
           ) : (
             <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
           )}

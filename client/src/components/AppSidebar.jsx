@@ -1,62 +1,77 @@
 import React from 'react';
 import {
   BarChart3,
+  Calculator,
   FileText,
   PanelLeftClose,
   PanelLeftOpen,
   Table2,
+  TrendingUp,
   X,
 } from 'lucide-react';
+import { cn } from '@/lib/utils';
 
 const NAV_ITEMS = [
   {
     key: 'sheet',
     label: 'Monitoring Sheet',
-    description: '18-column live log',
     icon: Table2,
   },
   {
     key: 'request-sheet',
     label: 'Kaizen Request Sheet',
-    description: 'Intake & drawing print',
     icon: FileText,
   },
   {
     key: 'dashboard',
-    label: 'Dashboard',
-    description: 'Plant & status analytics',
+    label: 'Monitoring Dashboard',
     icon: BarChart3,
+  },
+  {
+    key: 'work-details',
+    label: 'Work Details',
+    icon: Calculator,
+    adminOnly: true,
+  },
+  {
+    key: 'work-details-dashboard',
+    label: 'Work Details Dashboard',
+    icon: TrendingUp,
+    adminOnly: true,
   },
 ];
 
 export default function AppSidebar({
   activePage,
+  isAdmin = false,
   onNavigate,
   collapsed,
   onToggleCollapse,
   mobileOpen,
   onCloseMobile,
 }) {
+  const visibleItems = NAV_ITEMS.filter((item) => !item.adminOnly || isAdmin);
+
   const renderNavContent = (isMobile = false) => (
     <div className="flex h-full flex-col justify-between p-2">
       <div className="space-y-1">
         {isMobile && (
-          <div className="flex items-center justify-between px-2 py-1.5 mb-2 border-b border-slate-100">
-            <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
+          <div className="flex items-center justify-between px-2 py-1.5 mb-2 border-b border-border">
+            <span className="text-xs font-semibold text-muted-foreground">
               Navigation
             </span>
             <button
               type="button"
               onClick={onCloseMobile}
               aria-label="Close sidebar"
-              className="rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+              className="rounded-md p-1 text-muted-foreground hover:bg-secondary hover:text-foreground"
             >
               <X className="h-4 w-4" />
             </button>
           </div>
         )}
 
-        {NAV_ITEMS.map((item) => {
+        {visibleItems.map((item) => {
           const Icon = item.icon;
           const active = activePage === item.key;
           const showLabels = isMobile || !collapsed;
@@ -70,36 +85,36 @@ export default function AppSidebar({
                 if (isMobile) onCloseMobile();
               }}
               title={!showLabels ? item.label : undefined}
-              className={`group flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left transition-all ${
+              className={cn(
+                'group flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-xs transition-colors',
                 active
-                  ? 'bg-blue-50 text-[#0052cc] font-semibold ring-1 ring-inset ring-blue-100 shadow-[0_1px_2px_rgba(0,82,204,0.06)]'
-                  : 'text-slate-600 hover:bg-slate-100/80 hover:text-slate-950'
-              } ${!showLabels ? 'justify-center px-0' : ''}`}
+                  ? 'bg-accent text-accent-foreground font-semibold'
+                  : 'text-muted-foreground font-medium hover:bg-secondary hover:text-foreground',
+                !showLabels && 'justify-center px-0'
+              )}
             >
               <Icon
-                className={`h-4 w-4 shrink-0 ${
-                  active ? 'text-[#0052cc]' : 'text-slate-500 group-hover:text-slate-800'
-                }`}
+                className={cn(
+                  'h-4 w-4 shrink-0',
+                  active ? 'text-primary' : 'text-muted-foreground group-hover:text-foreground'
+                )}
               />
-              {showLabels && (
-                <div className="min-w-0 flex-1">
-                  <div className="truncate text-xs leading-tight">{item.label}</div>
-                </div>
-              )}
+              {showLabels && <span className="truncate leading-tight">{item.label}</span>}
             </button>
           );
         })}
       </div>
 
       {!isMobile && (
-        <div className="pt-2 border-t border-slate-100">
+        <div className="pt-2 border-t border-border">
           <button
             type="button"
             onClick={onToggleCollapse}
             title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-            className={`flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-xs font-medium text-slate-500 hover:bg-slate-100 hover:text-slate-800 transition-colors ${
-              collapsed ? 'justify-center px-0' : ''
-            }`}
+            className={cn(
+              'flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-xs font-medium text-muted-foreground hover:bg-secondary hover:text-foreground transition-colors',
+              collapsed && 'justify-center px-0'
+            )}
           >
             {collapsed ? (
               <PanelLeftOpen className="h-4 w-4 shrink-0" />
@@ -117,24 +132,23 @@ export default function AppSidebar({
 
   return (
     <>
-      {/* Desktop Collapsible Sidebar */}
       <aside
         aria-label="Primary Sidebar"
-        className={`hidden lg:flex shrink-0 flex-col border-r border-slate-200/80 bg-white/95 transition-[width] duration-200 print:hidden ${
+        className={cn(
+          'hidden lg:flex shrink-0 flex-col border-r border-border bg-card transition-[width] duration-200 print:hidden',
           collapsed ? 'w-14' : 'w-52'
-        }`}
+        )}
       >
         {renderNavContent(false)}
       </aside>
 
-      {/* Mobile Drawer Overlay */}
       {mobileOpen && (
         <div className="fixed inset-0 z-50 flex lg:hidden print:hidden">
           <div
             onClick={onCloseMobile}
-            className="fixed inset-0 bg-slate-900/40 backdrop-blur-[1px]"
+            className="fixed inset-0 bg-slate-900/40"
           />
-          <aside className="relative z-10 w-60 max-w-[80vw] bg-white shadow-2xl border-r border-slate-200">
+          <aside className="relative z-10 w-60 max-w-[80vw] bg-card shadow-lg border-r border-border">
             {renderNavContent(true)}
           </aside>
         </div>

@@ -164,3 +164,79 @@ export const kaizenApi = {
     return `${API_BASE}/kaizens/${id}/drawing${version ? `?v=${encodeURIComponent(version)}` : ''}`;
   },
 };
+
+export const workDetailApi = {
+  getOptions() {
+    return request('/work-details/options');
+  },
+  getNextSlNo() {
+    return request('/work-details/next-sl-no');
+  },
+  calculate(data) {
+    return request('/work-details/calculate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data),
+    });
+  },
+  getStats(params = {}) {
+    return request(`/work-details/stats${toQueryString(params)}`);
+  },
+  getAnalytics(params = {}) {
+    return request(`/work-details/analytics${toQueryString(params)}`);
+  },
+  list(params = {}) {
+    return request(`/work-details${toQueryString(params)}`);
+  },
+  create(data) {
+    return request('/work-details', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data),
+    });
+  },
+  update(id, data) {
+    return request(`/work-details/${id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data),
+    });
+  },
+  patch(id, data) {
+    return request(`/work-details/${id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data),
+    });
+  },
+  remove(id) {
+    return request(`/work-details/${id}`, {
+      method: 'DELETE',
+    });
+  },
+  async downloadExcel(params = {}) {
+    const res = await fetch(`${API_BASE}/work-details/export${toQueryString(params)}`, {
+      credentials: 'include',
+    });
+    if (res.status === 401) {
+      window.dispatchEvent(new CustomEvent('kaizen:unauthorized'));
+    }
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({}));
+      throw new Error(errData.error || 'Failed to export Work Details Excel sheet');
+    }
+    const blob = await res.blob();
+    const disposition = res.headers.get('content-disposition') || '';
+    const match = /filename="([^"]+)"/.exec(disposition);
+    const filename = match ? match[1] : 'Kaizen_Work_Details_CR.xlsx';
+
+    const url = window.URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.URL.revokeObjectURL(url);
+  },
+};

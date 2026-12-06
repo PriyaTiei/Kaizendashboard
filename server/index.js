@@ -12,6 +12,7 @@ const { connectDB, getDBStatus } = require('./config/db');
 const { ensureDefaultUsers } = require('./services/userSeedService');
 const authRoutes = require('./routes/authRoutes');
 const kaizenRoutes = require('./routes/kaizenRoutes');
+const workDetailRoutes = require('./routes/workDetailRoutes');
 
 const app = express();
 
@@ -66,6 +67,7 @@ function requireDBConnected(req, res, next) {
 
 app.use('/api/auth', requireDBConnected, authRoutes);
 app.use('/api/kaizens', requireDBConnected, kaizenRoutes);
+app.use('/api/work-details', requireDBConnected, workDetailRoutes);
 
 // Serve built React frontend in production (or whenever client/dist exists)
 const clientDistPath = path.join(__dirname, '..', 'client', 'dist');

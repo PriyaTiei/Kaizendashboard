@@ -6,6 +6,8 @@ const multer = require('multer');
 const KaizenRequest = require('../models/KaizenRequest');
 const {
   KAIZEN_COLUMNS,
+  GL_EDITABLE_FIELDS,
+  ADMIN_EDITABLE_FIELDS,
   SHIFT_OPTIONS,
   STATUS_OPTIONS,
   DEFAULT_PLANT_SUGGESTIONS,
@@ -28,6 +30,25 @@ const { requireAuth, requireRole } = require('../middleware/authMiddleware');
 const router = express.Router();
 
 router.use(requireAuth);
+
+const GL_FIELD_SET = new Set(GL_EDITABLE_FIELDS);
+const ADMIN_FIELD_SET = new Set(ADMIN_EDITABLE_FIELDS);
+
+function checkRoleFieldPermissions(user, payloadKeys) {
+  if (!user) return 'Authentication required.';
+  if (user.role === 'admin') {
+    const disallowed = payloadKeys.filter((k) => GL_FIELD_SET.has(k));
+    if (disallowed.length > 0) {
+      return 'Admin (TNGA Dept) can only edit orange and white fields. Gray Requestor fields can only be edited by GL.';
+    }
+    return null;
+  }
+  const disallowed = payloadKeys.filter((k) => ADMIN_FIELD_SET.has(k));
+  if (disallowed.length > 0) {
+    return 'GL can only edit gray Requestor fields. Orange and white fields are updated by TNGA Dept (Admin).';
+  }
+  return null;
+}
 
 function checkCancelledPermission(user, existingStatus, nextStatus) {
   if (user && user.role === 'admin') {
@@ -693,12 +714,17 @@ router.put('/:id', async (req, res) => {
   }
 });
 
-// PATCH /api/kaizens/:id - Partial / inline update (Control No remains immutable)
+// PATCH /api/kaizens/:id - Partial / inline update (enforces GL vs Admin column ownership; Control No remains immutable)
 router.patch('/:id', async (req, res) => {
   try {
     const payload = sanitizeKaizenPayload(req.body, { partial: true });
-    if (Object.keys(payload).length === 0) {
+    const payloadKeys = Object.keys(payload);
+    if (payloadKeys.length === 0) {
       return res.status(400).json({ error: 'No valid fields provided for update' });
+    }
+    const roleFieldErr = checkRoleFieldPermissions(req.user, payloadKeys);
+    if (roleFieldErr) {
+      return res.status(403).json({ error: roleFieldErr });
     }
     const existing = await KaizenRequest.findById(req.params.id).lean();
     if (!existing) {

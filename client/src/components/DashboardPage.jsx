@@ -1,14 +1,17 @@
 import React, { useState } from 'react';
-import { ArrowRight, BarChart3, PieChart } from 'lucide-react';
-import { STATUS_OPTIONS } from '../constants/columns';
+import { ArrowRight } from 'lucide-react';
+import { STATUS_OPTIONS } from '@/constants/columns';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import KpiCards from './KpiCards';
 
 const STATUS_CHART_COLORS = {
-  Pending: { hex: '#f59e0b', dot: 'bg-amber-500' },
-  'In Progress': { hex: '#0ea5e9', dot: 'bg-sky-500' },
-  Completed: { hex: '#10b981', dot: 'bg-emerald-500' },
-  'On Hold': { hex: '#f97316', dot: 'bg-orange-500' },
-  Cancelled: { hex: '#94a3b8', dot: 'bg-slate-400' },
+  Pending: { hex: '#d97706', dot: 'bg-amber-600' },
+  'In Progress': { hex: '#0284c7', dot: 'bg-sky-600' },
+  Completed: { hex: '#059669', dot: 'bg-emerald-600' },
+  'On Hold': { hex: '#ea580c', dot: 'bg-orange-600' },
+  Cancelled: { hex: '#64748b', dot: 'bg-slate-500' },
 };
 
 const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -26,7 +29,7 @@ function getNiceTicks(maxVal) {
   return [0, step, step * 2, step * 3, step * 4];
 }
 
-function roundedTopBarPath(x, y, w, h, r = 6) {
+function roundedTopBarPath(x, y, w, h, r = 4) {
   const safeH = Math.max(h, 2);
   const rad = Math.min(r, w / 2, safeH / 2);
   const right = x + w;
@@ -62,13 +65,12 @@ export default function DashboardPage({
   const plants = stats?.byPlant || [];
   const months = stats?.byMonth || [];
 
-  // Bar chart coordinate space
   const svgW = 680;
-  const svgH = 320;
-  const padL = 40;
+  const svgH = 330;
+  const padL = 58;
   const padR = 16;
   const padT = 28;
-  const padB = 42;
+  const padB = 52;
   const plotW = svgW - padL - padR;
   const plotH = svgH - padT - padB;
 
@@ -81,8 +83,7 @@ export default function DashboardPage({
   const ticks = getNiceTicks(rawMax);
   const yMax = ticks[ticks.length - 1] || 4;
 
-  // Donut geometry
-  const totalRequests = stats?.total || 0;
+  const totalKaizens = stats?.total || 0;
   const statusItems = STATUS_OPTIONS.map((status) => ({
     status,
     count: stats?.statuses?.[status] ?? 0,
@@ -94,9 +95,9 @@ export default function DashboardPage({
   const circumference = 2 * Math.PI * radius;
   let cumulativeFraction = 0;
   const donutSegments = statusItems
-    .filter((item) => item.count > 0 && totalRequests > 0)
+    .filter((item) => item.count > 0 && totalKaizens > 0)
     .map((item) => {
-      const fraction = item.count / totalRequests;
+      const fraction = item.count / totalKaizens;
       const dashLength = fraction * circumference;
       const dashOffset = -cumulativeFraction * circumference;
       cumulativeFraction += fraction;
@@ -113,43 +114,28 @@ export default function DashboardPage({
     : null;
 
   return (
-    <main className="flex-1 min-h-0 overflow-y-auto lg:overflow-hidden flex flex-col max-w-[1680px] w-full mx-auto px-3 sm:px-5 pt-4 pb-3 gap-3 bg-[#f7f9fc]">
-      {/* Top Bar: Shift Switcher + View in Monitoring Sheet */}
+    <main className="flex-1 min-h-0 overflow-y-auto lg:overflow-hidden flex flex-col max-w-[1680px] w-full mx-auto px-3 sm:px-5 pt-4 pb-3 gap-3 bg-background">
+      {/* Top Bar */}
       <div className="shrink-0 flex flex-wrap items-center justify-between gap-2.5">
-        <div className="inline-flex items-center rounded-xl border border-slate-200/90 bg-white p-1 shadow-sm">
+        <div className="inline-flex items-center rounded-md border border-border bg-card p-0.5 shadow-sm">
           {shiftTabs.map((tab) => {
             const active = shiftTab === tab.key;
-            const tabColor =
-              tab.key === 'Yellow' && active
-                ? 'bg-amber-50 text-amber-950 border-amber-200 shadow-sm'
-                : tab.key === 'White' && active
-                ? 'bg-slate-900 text-white border-slate-900 shadow-sm'
-                : active
-                ? 'bg-blue-50 text-[#0052cc] border-blue-100 shadow-sm'
-                : 'text-slate-600 hover:text-slate-950 border-transparent';
-
             return (
               <button
                 key={tab.key}
                 type="button"
                 onClick={() => setShiftTab(tab.key)}
-                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1 text-xs font-semibold border transition-all ${tabColor}`}
+                className={`inline-flex items-center gap-1.5 rounded px-2.5 py-1 text-xs font-medium transition-colors ${
+                  active
+                    ? 'bg-accent text-accent-foreground font-semibold'
+                    : 'text-muted-foreground hover:text-foreground'
+                }`}
               >
                 {tab.dot && (
                   <span className={`w-2 h-2 rounded-full border shrink-0 ${tab.dot}`} />
                 )}
                 <span>{tab.label}</span>
-                <span
-                  className={`text-[11px] font-bold tabular-nums ${
-                    active
-                      ? tab.key === 'White'
-                        ? 'text-slate-300'
-                        : tab.key === 'All'
-                        ? 'text-[#0052cc]/80'
-                        : 'text-amber-700'
-                      : 'text-slate-400'
-                  }`}
-                >
+                <span className="text-xs font-semibold tabular-nums opacity-75">
                   {tab.count}
                 </span>
               </button>
@@ -157,17 +143,13 @@ export default function DashboardPage({
           })}
         </div>
 
-        <button
-          type="button"
-          onClick={onOpenSheet}
-          className="inline-flex items-center gap-2 rounded-xl bg-[#0a2540] hover:bg-[#113559] px-4 py-2 text-xs font-semibold text-white transition-colors shadow-sm"
-        >
-          <span>View {totalCount} in Monitoring Sheet</span>
+        <Button type="button" onClick={onOpenSheet}>
+          <span>Open Sheet ({totalCount})</span>
           <ArrowRight className="w-3.5 h-3.5" />
-        </button>
+        </Button>
       </div>
 
-      {/* KPI Summary Strip */}
+      {/* KPI Strip */}
       <KpiCards
         stats={stats}
         activeStatus={statusFilter}
@@ -175,75 +157,60 @@ export default function DashboardPage({
         onSelectFilter={onSelectKpiAndOpen}
       />
 
-      {/* Large Visual Graphs Area */}
+      {/* Charts */}
       <div className="flex-1 min-h-[340px] grid grid-cols-1 lg:grid-cols-12 gap-3.5">
-        {/* Left Graph: Kaizen Requests by Plant / Month */}
-        <section className="lg:col-span-7 flex flex-col min-h-[340px] rounded-2xl border border-slate-200/90 bg-white p-5 shadow-[0_2px_10px_-3px_rgba(15,23,42,0.05)]">
-          <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 mb-3">
+        <Card className="lg:col-span-7 flex flex-col min-h-[340px]">
+          <CardHeader className="shrink-0 flex-row flex-wrap items-center justify-between space-y-0 gap-2 pb-2">
             <div className="flex items-center gap-2.5">
-              <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-blue-50 text-[#0052cc]">
-                <BarChart3 className="w-4 h-4" />
-              </span>
-              <h2 className="text-sm font-bold tracking-tight text-[#0a1628]">
-                {chartTab === 'plant' ? 'Kaizen Requests by Plant' : 'Monthly Kaizen Trend'}
-              </h2>
+              <CardTitle>
+                {chartTab === 'plant' ? 'Plant-wise Kaizens' : 'Month-wise Kaizens'}
+              </CardTitle>
               {hoveredPlant && chartTab === 'plant' && (
-                <span className="rounded-md bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-[#0052cc]">
-                  {hoveredPlant.plant}: {hoveredPlant.count} request(s)
+                <span className="rounded bg-accent px-2 py-0.5 text-xs font-medium text-accent-foreground tabular-nums">
+                  {hoveredPlant.plant}: {hoveredPlant.count}
                 </span>
               )}
             </div>
 
             <div className="flex items-center gap-3">
               {chartTab === 'month' && (
-                <div className="hidden sm:flex items-center gap-3 text-[11px] text-slate-600 font-medium">
+                <div className="hidden sm:flex items-center gap-3 text-xs text-muted-foreground">
                   <span className="inline-flex items-center gap-1.5">
-                    <span className="w-2.5 h-2.5 rounded-sm bg-[#0066eb]" />
+                    <span className="w-2.5 h-2.5 rounded-sm bg-primary" />
                     Requested
                   </span>
                   <span className="inline-flex items-center gap-1.5">
-                    <span className="w-2.5 h-2.5 rounded-sm bg-emerald-500" />
+                    <span className="w-2.5 h-2.5 rounded-sm bg-emerald-600" />
                     Completed
                   </span>
                 </div>
               )}
-              <div className="inline-flex rounded-xl border border-slate-200/90 bg-slate-50 p-0.5 text-xs font-medium">
-                <button
-                  type="button"
-                  onClick={() => setChartTab('plant')}
-                  className={`rounded-lg px-3 py-1 transition-colors ${
-                    chartTab === 'plant'
-                      ? 'bg-blue-50 text-[#0052cc] font-semibold shadow-sm ring-1 ring-inset ring-blue-100'
-                      : 'text-slate-600 hover:text-slate-950'
-                  }`}
-                >
-                  By Plant
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setChartTab('month')}
-                  className={`rounded-lg px-3 py-1 transition-colors ${
-                    chartTab === 'month'
-                      ? 'bg-blue-50 text-[#0052cc] font-semibold shadow-sm ring-1 ring-inset ring-blue-100'
-                      : 'text-slate-600 hover:text-slate-950'
-                  }`}
-                >
-                  By Month
-                </button>
-              </div>
+              <Tabs value={chartTab} onValueChange={setChartTab}>
+                <TabsList>
+                  <TabsTrigger value="plant">Plant-wise</TabsTrigger>
+                  <TabsTrigger value="month">Month-wise</TabsTrigger>
+                </TabsList>
+              </Tabs>
             </div>
-          </div>
+          </CardHeader>
 
-          <div className="flex-1 min-h-0 flex items-center justify-center">
+          <CardContent className="flex-1 min-h-0 flex items-center justify-center pt-2">
             {activeItems.length === 0 ? (
-              <div className="text-xs text-slate-400">No data available for graph.</div>
+              <div className="text-xs text-muted-foreground">No data available.</div>
             ) : (
               <svg
                 viewBox={`0 0 ${svgW} ${svgH}`}
                 className="w-full h-full max-h-[430px]"
                 preserveAspectRatio="xMidYMid meet"
               >
-                {/* Y-axis horizontal grid lines */}
+                <line
+                  x1={padL}
+                  y1={padT}
+                  x2={padL}
+                  y2={padT + plotH}
+                  stroke="#94a3b8"
+                  strokeWidth={1.2}
+                />
                 {ticks.map((tick) => {
                   const y = padT + plotH - (tick / yMax) * plotH;
                   return (
@@ -253,15 +220,15 @@ export default function DashboardPage({
                         y1={y}
                         x2={svgW - padR}
                         y2={y}
-                        stroke={tick === 0 ? '#cbd5e1' : '#e2e8f0'}
+                        stroke={tick === 0 ? '#94a3b8' : '#e2e8f0'}
                         strokeDasharray={tick === 0 ? undefined : '4 4'}
-                        strokeWidth={1}
+                        strokeWidth={tick === 0 ? 1.2 : 1}
                       />
                       <text
                         x={padL - 10}
                         y={y + 4}
                         textAnchor="end"
-                        className="fill-slate-400 text-[11px] font-medium"
+                        className="fill-slate-500 text-[11px] font-medium tabular-nums"
                       >
                         {tick}
                       </text>
@@ -269,23 +236,32 @@ export default function DashboardPage({
                   );
                 })}
 
-                {/* Bars */}
+                <text
+                  x={15}
+                  y={padT + plotH / 2}
+                  textAnchor="middle"
+                  transform={`rotate(-90 15 ${padT + plotH / 2})`}
+                  className="fill-slate-600 text-[11px] font-semibold"
+                >
+                  No. of Kaizens
+                </text>
+                <text
+                  x={padL + plotW / 2}
+                  y={svgH - 6}
+                  textAnchor="middle"
+                  className="fill-slate-600 text-[11px] font-semibold"
+                >
+                  {chartTab === 'plant' ? 'Plant' : 'Request Month'}
+                </text>
+
                 {chartTab === 'plant'
                   ? plants.map((item, idx) => {
                       const slotW = plotW / plants.length;
-                      const barW = Math.min(52, Math.max(20, slotW * 0.62));
+                      const barW = Math.min(50, Math.max(20, slotW * 0.6));
                       const x = padL + idx * slotW + (slotW - barW) / 2;
                       const barH = (item.count / yMax) * plotH;
                       const y = padT + plotH - barH;
                       const isHovered = hoveredPlant?.plant === item.plant;
-                      const isLeader = item.count > 0 && item.count === maxPlantCount;
-                      const fillColor = isHovered
-                        ? isLeader
-                          ? '#0052cc'
-                          : '#0a3a70'
-                        : isLeader
-                        ? '#0066eb'
-                        : '#0e4d92';
 
                       return (
                         <g
@@ -296,23 +272,22 @@ export default function DashboardPage({
                           onClick={() => onSelectPlantAndOpen(item.plant)}
                         >
                           <path
-                            d={roundedTopBarPath(x, y, barW, barH, 6)}
-                            fill={fillColor}
-                            className="transition-colors duration-150"
+                            d={roundedTopBarPath(x, y, barW, barH, 4)}
+                            fill={isHovered ? '#003d99' : '#004eb8'}
                           />
                           <text
                             x={x + barW / 2}
                             y={y - 7}
                             textAnchor="middle"
-                            className="fill-[#0a1628] text-[12px] font-bold tabular-nums"
+                            className="fill-slate-900 text-[11px] font-semibold tabular-nums"
                           >
                             {item.count}
                           </text>
                           <text
                             x={x + barW / 2}
-                            y={padT + plotH + 20}
+                            y={padT + plotH + 19}
                             textAnchor="middle"
-                            className="fill-slate-600 text-[11px] font-medium"
+                            className="fill-slate-600 text-[11px]"
                           >
                             {item.plant.length > 10 ? `${item.plant.slice(0, 9)}…` : item.plant}
                           </text>
@@ -333,36 +308,36 @@ export default function DashboardPage({
                       return (
                         <g key={item.month}>
                           <path
-                            d={roundedTopBarPath(startX, totalY, barW, totalH, 4)}
-                            fill="#0066eb"
+                            d={roundedTopBarPath(startX, totalY, barW, totalH, 3)}
+                            fill="#004eb8"
                           />
                           <text
                             x={startX + barW / 2}
                             y={totalY - 6}
                             textAnchor="middle"
-                            className="fill-[#0a1628] text-[10px] font-bold tabular-nums"
+                            className="fill-slate-900 text-[10px] font-semibold tabular-nums"
                           >
                             {item.total}
                           </text>
 
                           <path
-                            d={roundedTopBarPath(startX + barW + 4, compY, barW, compH, 4)}
-                            fill="#10b981"
+                            d={roundedTopBarPath(startX + barW + 4, compY, barW, compH, 3)}
+                            fill="#059669"
                           />
                           <text
                             x={startX + barW + 4 + barW / 2}
                             y={compY - 6}
                             textAnchor="middle"
-                            className="fill-emerald-700 text-[10px] font-bold tabular-nums"
+                            className="fill-emerald-700 text-[10px] font-semibold tabular-nums"
                           >
                             {item.completed}
                           </text>
 
                           <text
                             x={startX + groupW / 2}
-                            y={padT + plotH + 20}
+                            y={padT + plotH + 19}
                             textAnchor="middle"
-                            className="fill-slate-600 text-[11px] font-medium"
+                            className="fill-slate-600 text-[11px]"
                           >
                             {formatMonthLabel(item.month)}
                           </text>
@@ -371,24 +346,15 @@ export default function DashboardPage({
                     })}
               </svg>
             )}
-          </div>
-        </section>
+          </CardContent>
+        </Card>
 
-        {/* Right Graph: Status Distribution Donut Chart */}
-        <section className="lg:col-span-5 flex flex-col min-h-[340px] rounded-2xl border border-slate-200/90 bg-white p-5 shadow-[0_2px_10px_-3px_rgba(15,23,42,0.05)]">
-          <div className="shrink-0 flex items-center justify-between gap-2 mb-2">
-            <div className="flex items-center gap-2.5">
-              <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-blue-50 text-[#0052cc]">
-                <PieChart className="w-4 h-4" />
-              </span>
-              <h2 className="text-sm font-bold tracking-tight text-[#0a1628]">
-                Status Distribution
-              </h2>
-            </div>
-            <span className="text-[11px] text-slate-400">Click any status to view rows</span>
-          </div>
+        <Card className="lg:col-span-5 flex flex-col min-h-[340px]">
+          <CardHeader className="shrink-0 pb-2">
+            <CardTitle>Kaizen Status</CardTitle>
+          </CardHeader>
 
-          <div className="flex-1 min-h-0 flex flex-col items-center justify-center gap-4">
+          <CardContent className="flex-1 min-h-0 flex flex-col items-center justify-center gap-4 pt-2">
             <div className="relative w-52 h-52 sm:w-56 sm:h-56 shrink-0">
               <svg viewBox="0 0 220 220" className="w-full h-full -rotate-90">
                 <circle
@@ -397,7 +363,7 @@ export default function DashboardPage({
                   r={radius}
                   fill="none"
                   stroke="#f1f5f9"
-                  strokeWidth="28"
+                  strokeWidth="26"
                 />
                 {donutSegments.map((seg) => {
                   const isActive = hoveredStatus === seg.status;
@@ -409,7 +375,7 @@ export default function DashboardPage({
                       r={radius}
                       fill="none"
                       stroke={seg.color}
-                      strokeWidth={isActive ? 32 : 28}
+                      strokeWidth={isActive ? 30 : 26}
                       strokeDasharray={seg.dashArray}
                       strokeDashoffset={seg.dashOffset}
                       className="cursor-pointer transition-all duration-150"
@@ -421,25 +387,24 @@ export default function DashboardPage({
                 })}
               </svg>
               <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center px-4">
-                <span className="text-4xl font-bold tracking-tight text-[#0a1628] tabular-nums">
-                  {activeHoverStatus ? activeHoverStatus.count : totalRequests}
+                <span className="text-3xl font-semibold tracking-tight text-foreground tabular-nums">
+                  {activeHoverStatus ? activeHoverStatus.count : totalKaizens}
                 </span>
-                <span className="mt-0.5 text-xs font-medium text-slate-500">
+                <span className="mt-0.5 text-xs font-medium text-muted-foreground">
                   {activeHoverStatus
                     ? `${activeHoverStatus.status} (${
-                        totalRequests > 0
-                          ? Math.round((activeHoverStatus.count / totalRequests) * 100)
+                        totalKaizens > 0
+                          ? Math.round((activeHoverStatus.count / totalKaizens) * 100)
                           : 0
                       }%)`
-                    : 'Total Requests'}
+                    : 'Total Kaizens'}
                 </span>
               </div>
             </div>
 
-            {/* Clean 2-Column Legend Grid */}
             <div className="w-full grid grid-cols-1 sm:grid-cols-2 gap-2">
               {statusItems.map((item) => {
-                const pct = totalRequests > 0 ? Math.round((item.count / totalRequests) * 100) : 0;
+                const pct = totalKaizens > 0 ? Math.round((item.count / totalKaizens) * 100) : 0;
                 return (
                   <button
                     key={item.status}
@@ -447,26 +412,26 @@ export default function DashboardPage({
                     onMouseEnter={() => setHoveredStatus(item.status)}
                     onMouseLeave={() => setHoveredStatus(null)}
                     onClick={() => onSelectStatusAndOpen(item.status)}
-                    className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs transition-colors ${
+                    className={`flex items-center justify-between gap-2 rounded-md border px-3 py-2 text-xs transition-colors ${
                       hoveredStatus === item.status
-                        ? 'border-blue-200 bg-blue-50/40'
-                        : 'border-slate-200/80 bg-white hover:bg-slate-50'
+                        ? 'border-primary/40 bg-accent/50'
+                        : 'border-border bg-card hover:bg-secondary/50'
                     }`}
                   >
-                    <span className="inline-flex items-center gap-2 text-slate-700 font-medium truncate">
+                    <span className="inline-flex items-center gap-2 text-foreground font-medium truncate">
                       <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${item.dot}`} />
                       <span className="truncate">{item.status}</span>
                     </span>
-                    <span className="font-bold text-[#0a1628] tabular-nums shrink-0">
+                    <span className="font-semibold text-foreground tabular-nums shrink-0">
                       {item.count}{' '}
-                      <span className="text-slate-400 font-normal">({pct}%)</span>
+                      <span className="text-muted-foreground font-normal">({pct}%)</span>
                     </span>
                   </button>
                 );
               })}
             </div>
-          </div>
-        </section>
+          </CardContent>
+        </Card>
       </div>
     </main>
   );

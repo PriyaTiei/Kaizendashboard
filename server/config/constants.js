@@ -4,6 +4,7 @@ const KAIZEN_COLUMNS = [
     key: 'controlNo',
     header: 'Control No',
     group: 'request',
+    owner: 'auto',
     type: 'string',
     required: true,
     width: 14,
@@ -13,6 +14,7 @@ const KAIZEN_COLUMNS = [
     key: 'requestedDate',
     header: 'Requested Date',
     group: 'request',
+    owner: 'gl',
     type: 'date',
     required: true,
     width: 15,
@@ -22,6 +24,7 @@ const KAIZEN_COLUMNS = [
     key: 'shift',
     header: 'Shift',
     group: 'request',
+    owner: 'gl',
     type: 'enum',
     required: true,
     width: 10,
@@ -31,6 +34,7 @@ const KAIZEN_COLUMNS = [
     key: 'plant',
     header: 'Plant',
     group: 'request',
+    owner: 'gl',
     type: 'string',
     required: true,
     width: 12,
@@ -40,6 +44,7 @@ const KAIZEN_COLUMNS = [
     key: 'requestingDeptLine',
     header: 'Requesting dept/line',
     group: 'request',
+    owner: 'gl',
     type: 'string',
     required: true,
     width: 20,
@@ -49,6 +54,7 @@ const KAIZEN_COLUMNS = [
     key: 'kaizenName',
     header: 'Kaizen name',
     group: 'request',
+    owner: 'gl',
     type: 'string',
     required: true,
     width: 30,
@@ -58,6 +64,7 @@ const KAIZEN_COLUMNS = [
     key: 'qty',
     header: 'Qty',
     group: 'request',
+    owner: 'gl',
     type: 'number',
     required: true,
     width: 8,
@@ -67,6 +74,7 @@ const KAIZEN_COLUMNS = [
     key: 'requestedBy',
     header: 'Requested by',
     group: 'request',
+    owner: 'gl',
     type: 'string',
     required: true,
     width: 16,
@@ -76,6 +84,7 @@ const KAIZEN_COLUMNS = [
     key: 'contactNumber',
     header: 'Contact number',
     group: 'request',
+    owner: 'gl',
     type: 'string',
     required: false,
     width: 18,
@@ -85,6 +94,7 @@ const KAIZEN_COLUMNS = [
     key: 'kaizenPriorityPurpose',
     header: 'Kaizen priority (Mention purpose)',
     group: 'priority',
+    owner: 'admin',
     type: 'string',
     required: false,
     width: 24,
@@ -94,6 +104,7 @@ const KAIZEN_COLUMNS = [
     key: 'priorityRequiredDate',
     header: 'Kaizen priority required date',
     group: 'priority',
+    owner: 'admin',
     type: 'date',
     required: false,
     width: 19,
@@ -103,6 +114,7 @@ const KAIZEN_COLUMNS = [
     key: 'startDate',
     header: 'Kaizen start date',
     group: 'execution',
+    owner: 'admin',
     type: 'date',
     required: false,
     width: 15,
@@ -112,6 +124,7 @@ const KAIZEN_COLUMNS = [
     key: 'completionDate',
     header: 'Kaizen completion date',
     group: 'execution',
+    owner: 'admin',
     type: 'date',
     required: false,
     width: 16,
@@ -121,6 +134,7 @@ const KAIZEN_COLUMNS = [
     key: 'carryoutBy',
     header: 'Kaizen carryout by',
     group: 'execution',
+    owner: 'admin',
     type: 'string',
     required: false,
     width: 16,
@@ -130,6 +144,7 @@ const KAIZEN_COLUMNS = [
     key: 'reasonForPending',
     header: 'Reason for pending',
     group: 'execution',
+    owner: 'admin',
     type: 'string',
     required: false,
     width: 24,
@@ -139,6 +154,7 @@ const KAIZEN_COLUMNS = [
     key: 'countermeasure',
     header: 'Countermeasure',
     group: 'execution',
+    owner: 'admin',
     type: 'string',
     required: false,
     width: 26,
@@ -148,6 +164,7 @@ const KAIZEN_COLUMNS = [
     key: 'kaizenStatus',
     header: 'Kaizen status',
     group: 'execution',
+    owner: 'admin',
     type: 'enum',
     required: true,
     width: 16,
@@ -157,11 +174,20 @@ const KAIZEN_COLUMNS = [
     key: 'takenByRequestorName',
     header: "Kaizen taken by (Requestor's Name)",
     group: 'handover',
+    owner: 'gl',
     type: 'string',
     required: false,
     width: 22,
   },
 ];
+
+const GL_EDITABLE_FIELDS = KAIZEN_COLUMNS
+  .filter((col) => col.owner === 'gl')
+  .map((col) => col.key);
+
+const ADMIN_EDITABLE_FIELDS = KAIZEN_COLUMNS
+  .filter((col) => col.owner === 'admin')
+  .map((col) => col.key);
 
 const SHIFT_OPTIONS = ['Yellow', 'White'];
 
@@ -231,6 +257,8 @@ const DEFAULT_CARRYOUT_BY_SUGGESTIONS = [
 
 module.exports = {
   KAIZEN_COLUMNS,
+  GL_EDITABLE_FIELDS,
+  ADMIN_EDITABLE_FIELDS,
   SHIFT_OPTIONS,
   STATUS_OPTIONS,
   DEFAULT_PLANT_SUGGESTIONS,

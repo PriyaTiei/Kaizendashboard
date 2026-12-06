@@ -15,6 +15,7 @@ import {
 import { kaizenApi } from '../api/kaizenApi';
 import { SHIFT_OPTIONS, STATUS_OPTIONS } from '../constants/columns';
 import { toDateInputValue } from '../utils/formatters';
+import { Button } from './ui/button';
 
 const CATEGORY_OPTIONS = [
   'Safety',
@@ -419,35 +420,33 @@ export default function KaizenRequestSheetPage({
   const statusLockedForGl = !isAdmin && activeRecord?.kaizenStatus === 'Cancelled';
 
   return (
-    <main className="flex-1 min-h-0 overflow-y-auto bg-[#f7f9fc] print:bg-white print:overflow-visible">
+    <main className="flex-1 min-h-0 overflow-y-auto bg-background print:bg-white print:overflow-visible">
       <div className="max-w-[1160px] mx-auto px-3 sm:px-6 py-4 space-y-3 print:p-0 print:max-w-none print:space-y-0">
         {/* Top Action Bar (hidden on print) */}
         <div className="flex flex-wrap items-center justify-between gap-2.5 print:hidden">
           <div className="flex flex-wrap items-center gap-2">
             {isExisting ? (
-              <div className="inline-flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50/80 px-3 py-1.5 text-xs">
+              <div className="inline-flex items-center gap-2 rounded-md border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs">
                 <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
-                <span className="font-medium text-emerald-900">
-                  Saved in Monitoring Sheet · Write this ID on paper:
-                </span>
+                <span className="font-medium text-emerald-900">Control No:</span>
                 <button
                   type="button"
                   onClick={handleCopyControlNo}
                   title="Copy Control No"
-                  className="inline-flex items-center gap-1 rounded-md bg-white px-2 py-0.5 font-bold text-[#0052cc] border border-emerald-200 shadow-sm hover:bg-blue-50"
+                  className="inline-flex items-center gap-1 rounded border border-emerald-200 bg-white px-2 py-0.5 font-semibold text-primary hover:bg-accent"
                 >
                   <span>{activeRecord.controlNo}</span>
                   {copiedId ? (
                     <Check className="h-3 w-3 text-emerald-600" />
                   ) : (
-                    <Clipboard className="h-3 w-3 text-slate-400" />
+                    <Clipboard className="h-3 w-3 text-muted-foreground" />
                   )}
                 </button>
               </div>
             ) : (
-              <div className="inline-flex items-center gap-2 rounded-xl border border-blue-200/80 bg-blue-50/70 px-3 py-1.5 text-xs text-[#0052cc]">
+              <div className="inline-flex items-center gap-2 rounded-md border border-border bg-card px-3 py-1.5 text-xs text-foreground">
                 <span className="font-semibold">New Request Sheet</span>
-                <span className="text-slate-400">·</span>
+                <span className="text-muted-foreground">·</span>
                 <span>
                   Control No: <strong className="tabular-nums">{displayedControlNo}</strong>
                 </span>
@@ -456,33 +455,24 @@ export default function KaizenRequestSheetPage({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={handleSubmit}
-              disabled={saving}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#0057d9] hover:bg-[#0047b8] px-4 py-1.5 text-xs font-semibold text-white shadow-sm disabled:opacity-55 transition-colors"
-            >
+            <Button type="button" onClick={handleSubmit} disabled={saving}>
               {saving ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
               ) : (
                 <Save className="h-3.5 w-3.5" />
               )}
               {saving ? 'Saving...' : 'Save'}
-            </button>
+            </Button>
 
-            <button
-              type="button"
-              onClick={() => window.print()}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 shadow-sm transition-colors"
-            >
-              <Printer className="h-3.5 w-3.5 text-slate-600" />
+            <Button type="button" variant="outline" onClick={() => window.print()}>
+              <Printer className="h-3.5 w-3.5" />
               Print
-            </button>
+            </Button>
           </div>
         </div>
 
         {error && (
-          <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2 text-xs font-medium text-rose-800 print:hidden">
+          <div className="rounded-md border border-red-200 bg-red-50 px-3.5 py-2 text-xs font-medium text-red-700 print:hidden">
             {error}
           </div>
         )}
@@ -491,7 +481,7 @@ export default function KaizenRequestSheetPage({
         <form
           onSubmit={handleSubmit}
           onPaste={handlePaste}
-          className="rounded-2xl border border-slate-200/90 bg-white shadow-[0_2px_12px_-4px_rgba(15,23,42,0.06)] overflow-hidden print:rounded-none print:border print:border-slate-900 print:shadow-none"
+          className="rounded-lg border border-border bg-card shadow-sm overflow-hidden print:rounded-none print:border print:border-slate-900 print:shadow-none"
         >
           {/* Sheet Header (Document Control Block) */}
           <div className="grid grid-cols-1 md:grid-cols-12 border-b border-slate-200 print:grid-cols-12 print:border-slate-800">
@@ -1138,7 +1128,7 @@ export default function KaizenRequestSheetPage({
                         list="list-carryout"
                         value={draft.carryoutBy}
                         onChange={(e) => updateField('carryoutBy', e.target.value)}
-                        placeholder="Carryout by (Synced)"
+                        placeholder="Carryout by"
                         className="col-span-9 h-7 px-2 text-xs text-slate-900 focus:outline-none"
                       />
                     </div>
@@ -1289,7 +1279,7 @@ export default function KaizenRequestSheetPage({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block text-[11px] font-semibold text-slate-700">
-                  Reason for Pending (Synced to Monitoring Sheet)
+                  Reason for Pending
                 </label>
                 <input
                   type="text"
@@ -1301,7 +1291,7 @@ export default function KaizenRequestSheetPage({
               </div>
               <div>
                 <label className="block text-[11px] font-semibold text-slate-700">
-                  Countermeasure (Synced to Monitoring Sheet)
+                  Countermeasure
                 </label>
                 <input
                   type="text"

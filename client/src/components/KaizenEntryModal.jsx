@@ -1,18 +1,31 @@
 import React, { useEffect, useState } from 'react';
-import { X, Lock, Save } from 'lucide-react';
+import { Lock, Save } from 'lucide-react';
 import {
   SHIFT_OPTIONS,
   STATUS_OPTIONS,
+  canRoleEditField,
   createEmptyKaizenDraft,
-} from '../constants/columns';
-import { recordToDraft } from '../utils/formatters';
+  pickRoleEditablePayload,
+} from '@/constants/columns';
+import { recordToDraft } from '@/utils/formatters';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Select } from '@/components/ui/select';
+import { Textarea } from '@/components/ui/textarea';
 
 export default function KaizenEntryModal({
   isOpen,
   mode, // 'create' | 'edit'
   initialRecord,
   defaultShift,
-  options,
   isAdmin = false,
   onSuggestControlNo,
   onClose,
@@ -42,19 +55,6 @@ export default function KaizenEntryModal({
     }
   }, [isOpen, mode, initialRecord, defaultShift, onSuggestControlNo]);
 
-  useEffect(() => {
-    if (!isOpen) return undefined;
-    const handleKeyDown = (e) => {
-      if (e.key === 'Escape') {
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
-
-  if (!isOpen) return null;
-
   const setField = (key, value) => {
     setForm((prev) => {
       const next = { ...prev, [key]: value };
@@ -65,360 +65,347 @@ export default function KaizenEntryModal({
     });
   };
 
+  const canEditRequest = canRoleEditField('plant', isAdmin, mode);
+  const canEditPriority = canRoleEditField('kaizenPriorityPurpose', isAdmin, mode);
+  const canEditExecution = canRoleEditField('kaizenStatus', isAdmin, mode);
+  const canEditHandover = canRoleEditField('takenByRequestorName', isAdmin, mode);
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
 
-    if (!form.requestedDate) return setError('Requested Date is required.');
-    if (!form.plant.trim()) return setError('Plant is required.');
-    if (!form.requestingDeptLine.trim()) return setError('Requesting dept/line is required.');
-    if (!form.kaizenName.trim()) return setError('Kaizen name is required.');
-    if (!form.requestedBy.trim()) return setError('Requested by is required.');
-    if (!Number.isInteger(Number(form.qty)) || Number(form.qty) < 1) {
-      return setError('Qty must be a whole number >= 1.');
+    if (canEditRequest) {
+      if (!form.requestedDate) return setError('Requested Date is required.');
+      if (!form.plant.trim()) return setError('Plant is required.');
+      if (!form.requestingDeptLine.trim()) return setError('Requesting dept/line is required.');
+      if (!form.kaizenName.trim()) return setError('Kaizen name is required.');
+      if (!form.requestedBy.trim()) return setError('Requested by is required.');
+      if (!Number.isInteger(Number(form.qty)) || Number(form.qty) < 1) {
+        return setError('Qty must be a whole number >= 1.');
+      }
     }
 
     setSaving(true);
     try {
-      const { controlNo: _ignored, ...rest } = form;
-      await onSubmit({
-        ...rest,
-        qty: Number(form.qty),
-      });
+      const payload = pickRoleEditablePayload(form, isAdmin, mode);
+      await onSubmit(payload);
       onClose();
     } catch (err) {
-      setError(err.message || 'Failed to save Kaizen entry');
+      setError(err.message || 'Failed to save Kaizen');
     } finally {
       setSaving(false);
     }
   };
 
-  const inputClass =
-    'mt-1 w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20';
-  const labelClass = 'block text-[11px] font-semibold text-slate-700';
+  const renderRoleTag = (editable, ownerLabel) =>
+    editable ? (
+      <Badge variant="outline">{ownerLabel}</Badge>
+    ) : (
+      <Badge variant="secondary" className="gap-1 text-muted-foreground">
+        <Lock className="w-2.5 h-2.5" />
+        {ownerLabel} Only
+      </Badge>
+    );
 
   return (
-    <div
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-[1px] p-3"
-    >
-      <div className="w-full max-w-4xl max-h-[94vh] flex flex-col rounded-xl bg-white shadow-2xl border border-slate-200 overflow-hidden">
-        {/* Header */}
-        <div className="flex items-center justify-between px-4 py-2.5 border-b border-slate-200 bg-slate-50">
-          <h2 className="text-sm sm:text-base font-bold text-slate-900">
-            {mode === 'edit' ? `Edit Kaizen Entry — ${initialRecord?.controlNo}` : 'Add New Kaizen Request'}
-          </h2>
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1.5 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-200/70 transition-colors"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
+    <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="max-w-4xl max-h-[92vh] flex flex-col p-0 overflow-hidden">
+        <DialogHeader>
+          <DialogTitle>
+            {mode === 'edit' ? `Edit Kaizen — ${initialRecord?.controlNo}` : 'New Kaizen Request'}
+          </DialogTitle>
+        </DialogHeader>
 
-        {/* Form Body */}
         <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto px-4 py-3 space-y-3">
           {error && (
-            <div className="rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800">
+            <div className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
               {error}
             </div>
           )}
 
-          {/* Section 1: Request Details */}
-          <section className="rounded-lg border border-slate-200 bg-slate-50/70 p-3">
-            <h3 className="text-[11px] font-bold uppercase tracking-wider text-slate-700 mb-2">
-              1. Request Details
-            </h3>
+          {/* Section 1: Request Details (Gray — GL) */}
+          <section className="rounded-md border border-slate-300 bg-slate-100/80 p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+              <h3 className="text-xs font-semibold text-foreground">
+                1. Request Details
+              </h3>
+              {renderRoleTag(canEditRequest, 'GL')}
+            </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-              <div>
-                <label className={labelClass}>
-                  Control No <span className="text-rose-600">*</span>{' '}
-                  <span className="font-normal text-slate-500">(autogenerated)</span>
-                </label>
-                <div className="mt-1 relative">
-                  <input
+              <div className="space-y-1">
+                <Label>
+                  Control No <span className="text-red-600">*</span>
+                </Label>
+                <div className="relative">
+                  <Input
                     type="text"
-                    value={form.controlNo || 'Auto-generating...'}
+                    value={form.controlNo || 'Auto-generated'}
                     readOnly
                     disabled
-                    aria-readonly="true"
-                    className="w-full rounded-md border border-slate-200 bg-slate-100 pl-2.5 pr-8 py-1.5 text-xs font-semibold text-slate-600 cursor-not-allowed select-none"
+                    className="pr-8 font-semibold"
                   />
-                  <Lock className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <Lock className="w-3.5 h-3.5 text-muted-foreground absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 </div>
               </div>
 
-              <div>
-                <label className={labelClass}>
-                  Requested Date <span className="text-rose-600">*</span>
-                </label>
-                <input
+              <div className="space-y-1">
+                <Label>
+                  Requested Date <span className="text-red-600">*</span>
+                </Label>
+                <Input
                   type="date"
                   value={form.requestedDate}
+                  disabled={!canEditRequest}
                   onChange={(e) => setField('requestedDate', e.target.value)}
-                  className={inputClass}
-                  required
+                  required={canEditRequest}
                 />
               </div>
 
-              <div>
-                <label className={labelClass}>
-                  Shift <span className="text-rose-600">*</span>
-                </label>
-                <select
+              <div className="space-y-1">
+                <Label>
+                  Shift <span className="text-red-600">*</span>
+                </Label>
+                <Select
                   value={form.shift}
+                  disabled={!canEditRequest}
                   onChange={(e) => setField('shift', e.target.value)}
-                  className={inputClass}
                 >
                   {SHIFT_OPTIONS.map((s) => (
                     <option key={s} value={s}>
                       {s} shift
                     </option>
                   ))}
-                </select>
+                </Select>
               </div>
 
-              <div>
-                <label className={labelClass}>
-                  Plant <span className="text-rose-600">*</span>
-                </label>
-                <input
+              <div className="space-y-1">
+                <Label>
+                  Plant <span className="text-red-600">*</span>
+                </Label>
+                <Input
                   type="text"
                   list="list-plants"
                   value={form.plant}
+                  disabled={!canEditRequest}
                   onChange={(e) => setField('plant', e.target.value)}
-                  placeholder="e.g. GD, TNGA, PE"
-                  className={inputClass}
-                  required
+                  placeholder="GD, TNGA, PE"
+                  required={canEditRequest}
                 />
               </div>
 
-              <div>
-                <label className={labelClass}>
-                  Requesting dept/line <span className="text-rose-600">*</span>
-                </label>
-                <input
+              <div className="space-y-1">
+                <Label>
+                  Requesting dept/line <span className="text-red-600">*</span>
+                </Label>
+                <Input
                   type="text"
                   list="list-depts"
                   value={form.requestingDeptLine}
+                  disabled={!canEditRequest}
                   onChange={(e) => setField('requestingDeptLine', e.target.value)}
-                  placeholder="e.g. Head machining, Assly-1"
-                  className={inputClass}
-                  required
+                  placeholder="Head machining, Assly-1"
+                  required={canEditRequest}
                 />
               </div>
 
-              <div>
-                <label className={labelClass}>
-                  Qty <span className="text-rose-600">*</span>
-                </label>
-                <input
+              <div className="space-y-1">
+                <Label>
+                  Qty <span className="text-red-600">*</span>
+                </Label>
+                <Input
                   type="number"
                   min="1"
                   step="1"
                   value={form.qty}
+                  disabled={!canEditRequest}
                   onChange={(e) => setField('qty', e.target.value)}
-                  className={inputClass}
-                  required
+                  required={canEditRequest}
                 />
               </div>
 
-              <div className="sm:col-span-2 lg:col-span-3">
-                <label className={labelClass}>
-                  Kaizen name <span className="text-rose-600">*</span>
-                </label>
-                <input
+              <div className="sm:col-span-2 lg:col-span-3 space-y-1">
+                <Label>
+                  Kaizen name <span className="text-red-600">*</span>
+                </Label>
+                <Input
                   type="text"
                   value={form.kaizenName}
+                  disabled={!canEditRequest}
                   onChange={(e) => setField('kaizenName', e.target.value)}
-                  placeholder="Describe the Kaizen job / work name"
-                  className={inputClass}
-                  required
+                  placeholder="Describe the Kaizen work name"
+                  required={canEditRequest}
                 />
               </div>
 
-              <div>
-                <label className={labelClass}>
-                  Requested by <span className="text-rose-600">*</span>
-                </label>
-                <input
+              <div className="space-y-1">
+                <Label>
+                  Requested by <span className="text-red-600">*</span>
+                </Label>
+                <Input
                   type="text"
                   value={form.requestedBy}
+                  disabled={!canEditRequest}
                   onChange={(e) => setField('requestedBy', e.target.value)}
                   placeholder="Requestor name"
-                  className={inputClass}
-                  required
+                  required={canEditRequest}
                 />
               </div>
 
-              <div>
-                <label className={labelClass}>Contact number</label>
-                <input
+              <div className="space-y-1">
+                <Label>Contact number</Label>
+                <Input
                   type="text"
                   value={form.contactNumber}
+                  disabled={!canEditRequest}
                   onChange={(e) => setField('contactNumber', e.target.value)}
-                  placeholder="Phone / extension"
-                  className={inputClass}
+                  placeholder="Phone / ext"
                 />
               </div>
             </div>
           </section>
 
-          {/* Section 2: Priority & Target */}
-          <section className="rounded-lg border border-orange-200 bg-orange-50/50 p-3">
-            <h3 className="text-[11px] font-bold uppercase tracking-wider text-orange-900 mb-2">
-              2. Kaizen Priority &amp; Target Date
-            </h3>
+          {/* Section 2: Priority & Target (Orange — TNGA) */}
+          <section className="rounded-md border border-orange-200 bg-orange-50/70 p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+              <h3 className="text-xs font-semibold text-orange-950">
+                2. Priority &amp; Target Date
+              </h3>
+              {renderRoleTag(canEditPriority, 'TNGA / Admin')}
+            </div>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-              <div className="sm:col-span-2">
-                <label className={labelClass}>Kaizen priority (Mention purpose)</label>
-                <input
+              <div className="sm:col-span-2 space-y-1">
+                <Label>Kaizen priority (Mention purpose)</Label>
+                <Input
                   type="text"
                   list="list-purposes"
                   value={form.kaizenPriorityPurpose}
+                  disabled={!canEditPriority}
                   onChange={(e) => setField('kaizenPriorityPurpose', e.target.value)}
-                  placeholder="e.g. Safety, Quality, 4S Improvement, Production..."
-                  className={inputClass}
+                  placeholder="Safety, Quality, 4S Improvement, Production..."
                 />
               </div>
-              <div>
-                <label className={labelClass}>Kaizen priority required date</label>
-                <input
+              <div className="space-y-1">
+                <Label>Priority required date</Label>
+                <Input
                   type="date"
                   value={form.priorityRequiredDate}
+                  disabled={!canEditPriority}
                   onChange={(e) => setField('priorityRequiredDate', e.target.value)}
-                  className={inputClass}
                 />
               </div>
             </div>
           </section>
 
-          {/* Section 3: Execution & Handover */}
-          <section className="rounded-lg border border-slate-200 bg-white p-3">
-            <h3 className="text-[11px] font-bold uppercase tracking-wider text-slate-700 mb-2">
-              3. Execution, Status &amp; Handover
-            </h3>
+          {/* Section 3: Execution & Status (White — TNGA) */}
+          <section className="rounded-md border border-border bg-card p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+              <h3 className="text-xs font-semibold text-foreground">
+                3. Execution &amp; Status
+              </h3>
+              {renderRoleTag(canEditExecution, 'TNGA / Admin')}
+            </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-              <div>
-                <label className={labelClass}>Kaizen start date</label>
-                <input
+              <div className="space-y-1">
+                <Label>Start date</Label>
+                <Input
                   type="date"
                   value={form.startDate}
+                  disabled={!canEditExecution}
                   onChange={(e) => setField('startDate', e.target.value)}
-                  className={inputClass}
                 />
               </div>
 
-              <div>
-                <label className={labelClass}>Kaizen completion date</label>
-                <input
+              <div className="space-y-1">
+                <Label>Completion date</Label>
+                <Input
                   type="date"
                   value={form.completionDate}
+                  disabled={!canEditExecution}
                   onChange={(e) => setField('completionDate', e.target.value)}
-                  className={inputClass}
                 />
               </div>
 
-              <div>
-                <label className={labelClass}>Kaizen carryout by</label>
-                <input
+              <div className="space-y-1">
+                <Label>Carryout by</Label>
+                <Input
                   type="text"
                   list="list-carryout"
                   value={form.carryoutBy}
+                  disabled={!canEditExecution}
                   onChange={(e) => setField('carryoutBy', e.target.value)}
-                  placeholder="Assigned technician / team"
-                  className={inputClass}
+                  placeholder="Doer name"
                 />
               </div>
 
-              <div>
-                <label className={labelClass}>
-                  Kaizen status
-                  {!isAdmin && mode === 'edit' && initialRecord?.kaizenStatus === 'Cancelled' && (
-                    <span className="ml-1 font-normal text-zinc-400">(Admin only)</span>
-                  )}
-                </label>
-                <select
+              <div className="space-y-1">
+                <Label>Kaizen status</Label>
+                <Select
                   value={form.kaizenStatus}
-                  disabled={!isAdmin && mode === 'edit' && initialRecord?.kaizenStatus === 'Cancelled'}
+                  disabled={!canEditExecution}
                   onChange={(e) => setField('kaizenStatus', e.target.value)}
-                  className={`${inputClass} disabled:bg-zinc-100 disabled:text-zinc-500 disabled:cursor-not-allowed`}
                 >
                   {STATUS_OPTIONS.map((status) => (
-                    <option
-                      key={status}
-                      value={status}
-                      disabled={
-                        !isAdmin &&
-                        status === 'Cancelled' &&
-                        !(mode === 'edit' && initialRecord?.kaizenStatus === 'Cancelled')
-                      }
-                    >
-                      {!isAdmin && status === 'Cancelled' ? `${status} (Admin only)` : status}
+                    <option key={status} value={status}>
+                      {status}
                     </option>
                   ))}
-                </select>
+                </Select>
               </div>
 
-              <div className="sm:col-span-2">
-                <label className={labelClass}>Kaizen taken by (Requestor&apos;s Name)</label>
-                <input
-                  type="text"
-                  value={form.takenByRequestorName}
-                  onChange={(e) => setField('takenByRequestorName', e.target.value)}
-                  placeholder="Name of person receiving completed Kaizen"
-                  className={inputClass}
-                />
-              </div>
-
-              <div className="sm:col-span-3 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                <div>
-                  <label className={labelClass}>Reason for pending</label>
-                  <textarea
+              <div className="sm:col-span-2 lg:col-span-3 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div className="space-y-1">
+                  <Label>Reason for pending</Label>
+                  <Textarea
                     rows={2}
                     value={form.reasonForPending}
+                    disabled={!canEditExecution}
                     onChange={(e) => setField('reasonForPending', e.target.value)}
-                    placeholder="Material wait, machine downtime needed, approval pending..."
-                    className={inputClass}
+                    placeholder="Material wait, machine downtime..."
                   />
                 </div>
-                <div>
-                  <label className={labelClass}>Countermeasure</label>
-                  <textarea
+                <div className="space-y-1">
+                  <Label>Countermeasure</Label>
+                  <Textarea
                     rows={2}
                     value={form.countermeasure}
+                    disabled={!canEditExecution}
                     onChange={(e) => setField('countermeasure', e.target.value)}
-                    placeholder="Action plan or countermeasure taken"
-                    className={inputClass}
+                    placeholder="Action plan"
                   />
                 </div>
               </div>
             </div>
           </section>
 
-          {/* Footer inside form */}
-          <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-200">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-3 py-1.5 rounded-md border border-slate-300 bg-white text-xs font-medium text-slate-700 hover:bg-slate-50"
-            >
+          {/* Section 4: Handover (Gray — GL) */}
+          <section className="rounded-md border border-slate-300 bg-slate-100/80 p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+              <h3 className="text-xs font-semibold text-foreground">4. Handover</h3>
+              {renderRoleTag(canEditHandover, 'GL')}
+            </div>
+            <div className="space-y-1">
+              <Label>Kaizen taken by (Requestor&apos;s Name)</Label>
+              <Input
+                type="text"
+                value={form.takenByRequestorName}
+                disabled={!canEditHandover}
+                onChange={(e) => setField('takenByRequestorName', e.target.value)}
+                placeholder="Receiver name"
+              />
+            </div>
+          </section>
+
+          <div className="flex items-center justify-end gap-2 pt-2 border-t border-border">
+            <Button type="button" variant="outline" onClick={onClose}>
               Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={saving}
-              className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-md bg-zinc-900 text-xs font-medium text-zinc-50 hover:bg-zinc-800 disabled:opacity-60 shadow-sm"
-            >
+            </Button>
+            <Button type="submit" disabled={saving}>
               <Save className="w-3.5 h-3.5" />
-              {saving ? 'Saving...' : mode === 'edit' ? 'Update Entry' : 'Save Kaizen Entry'}
-            </button>
+              {saving ? 'Saving...' : mode === 'edit' ? 'Update Kaizen' : 'Save Kaizen'}
+            </Button>
           </div>
         </form>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }
